@@ -50,9 +50,10 @@ def sync_from_digest(conn, s: str, digest: dict, facts: list[dict], rules: dict[
             conn.execute(
                 f"INSERT INTO {s}.watch_item (item_id, item_key, section, flag, rule_id, golden_channel_id, channel_name, region, "
                 f"severity, title, detail, restricted, status, escalation_level, first_seen_digest, last_seen_digest, "
-                f"first_seen_at, last_seen_at, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'NEW',0,%s,%s,%s,%s,%s)",
+                f"first_seen_at, last_seen_at, updated_at, sla_started_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'NEW',0,%s,%s,%s,%s,%s,%s)",
                 (iid, key, f["section"], f.get("flag"), a.rule_id, f["golden_channel_id"], f["channel_name"], f["region"],
-                 a.severity, a.title, a.detail, a.restricted, did, did, now, now, now))
+                 a.severity, a.title, a.detail, a.restricted, did, did, now, now, now,
+                 now if a.severity in ESCALATING else None))
             _event(conn, s, iid, SYSTEM_JOB, "CREATED", None, "NEW", f"First seen in {digest['iso_week']}", "job", at=now)
             status = "NEW"
         else:
@@ -64,14 +65,16 @@ def sync_from_digest(conn, s: str, digest: dict, facts: list[dict], rules: dict[
                 why = (f"Condition present again in {digest['iso_week']}" if status == "RESOLVED"
                        else f"Severity rose from {row['severity']} to {a.severity} after dismissal")
                 conn.execute(f"UPDATE {s}.watch_item SET status = 'NEW', escalation_level = 0, first_seen_at = %s, "
-                             f"first_seen_digest = %s, resolved_at = NULL, alerted_rules = '{{}}' WHERE item_id = %s", (now, did, iid))
+                             f"first_seen_digest = %s, resolved_at = NULL, alerted_rules = '{{}}', sla_started_at = NULL "
+                             f"WHERE item_id = %s", (now, did, iid))
                 _event(conn, s, iid, SYSTEM_JOB, "REOPENED", status, "NEW", why, "job", at=now)
                 status, alert_rules = "NEW", []
             conn.execute(f"UPDATE {s}.watch_item SET flag = %s, rule_id = %s, severity = %s, title = %s, detail = %s, "
-                         f"restricted = %s, channel_name = %s, last_seen_digest = %s, last_seen_at = %s, updated_at = %s "
+                         f"restricted = %s, channel_name = %s, last_seen_digest = %s, last_seen_at = %s, updated_at = %s, "
+                         f"sla_started_at = CASE WHEN sla_started_at IS NULL AND %s THEN %s ELSE sla_started_at END "
                          f"WHERE item_id = %s",
                          (f.get("flag"), a.rule_id, a.severity, a.title, a.detail, a.restricted, f["channel_name"], did,
-                          now, now, iid))
+                          now, now, a.severity in ESCALATING, now, iid))
         if a.alert and a.rule_id and a.rule_id not in alert_rules and status != "DISMISSED":
             rule = rules[a.rule_id]
             item_view = {**f, "detail": a.detail}
@@ -110,11 +113,12 @@ def sweep(conn, s: str, rules: dict[str, Rule], now: dt.datetime, app_url: str |
                               (list(UNACKED), list(ESCALATING)))
     for w in rows:
         sla, path = sla_for(w, rules)
-        target = escalation_target_level(w["severity"], w["status"], w["first_seen_at"], now, sla, len(path))
+        clock = w.get("sla_started_at") or w["first_seen_at"]
+        target = escalation_target_level(w["severity"], w["status"], clock, now, sla, len(path))
         if target <= w["escalation_level"]:
             continue
         who = path[target - 1]
-        age_h = (now - w["first_seen_at"]).total_seconds() / 3600.0
+        age_h = (now - clock).total_seconds() / 3600.0
         conn.execute(f"UPDATE {s}.watch_item SET escalation_level = %s, status = 'ESCALATED', updated_at = %s WHERE item_id = %s",
                      (target, now, w["item_id"]))
         _event(conn, s, w["item_id"], actor, "ESCALATED", w["status"], "ESCALATED",
@@ -180,8 +184,8 @@ def act(conn, s: str, *, item_id: str, action: str, actor: str, may_act, reason:
         sets += ["resolved_at = %s"]
         params += [now]
     if action == "REOPEN":
-        sets += ["resolved_at = NULL", "escalation_level = 0", "first_seen_at = %s"]
-        params += [now]
+        sets += ["resolved_at = NULL", "escalation_level = 0", "first_seen_at = %s", "sla_started_at = %s"]
+        params += [now, now if w["severity"] in ESCALATING else None]
     if reason:
         sets += ["note = %s"]
         params += [reason]
@@ -193,7 +197,8 @@ def act(conn, s: str, *, item_id: str, action: str, actor: str, may_act, reason:
         params += [level]
         if path and level > w["escalation_level"]:
             who = path[level - 1]
-            card = cards.escalation_card(w, level, who, (now - w["first_seen_at"]).total_seconds() / 3600.0, sla, app_url)
+            clock = w.get("sla_started_at") or w["first_seen_at"]
+            card = cards.escalation_card(w, level, who, (now - clock).total_seconds() / 3600.0, sla, app_url)
             card["body"][2]["text"] = f"Escalated manually by {actor}: {reason}"
             outbox.append(notify.enqueue(conn, s, kind="ESCALATION", channel=channel_for_target(who, w["region"]),
                                          subject=f"Escalation L{level} → {who}: {w['title']}",
@@ -211,7 +216,7 @@ def act(conn, s: str, *, item_id: str, action: str, actor: str, may_act, reason:
 
 def item_view(row: dict, rules: dict[str, Rule], now: dt.datetime, see_detail: bool, can_act: bool) -> dict:
     sla, path = sla_for(row, rules)
-    due = ack_due(row["first_seen_at"], sla) if row["severity"] in ESCALATING else None
+    due = ack_due(row.get("sla_started_at") or row["first_seen_at"], sla) if row["severity"] in ESCALATING else None
     lvl = row["escalation_level"] or 0
     restricted = row.get("restricted") and not see_detail
     iso = lambda v: v.isoformat() if hasattr(v, "isoformat") else v  # noqa: E731

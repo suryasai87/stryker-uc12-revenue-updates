@@ -2,7 +2,7 @@
 // shows it: white card, subtle border, Segoe-like type — even in the app's dark theme, so a preview reads like Teams.
 // Supported: TextBlock (size / weight / color / isSubtle / wrap / spacing / separator, **bold** and [links](url)),
 // FactSet, ColumnSet / Column (width auto | stretch | weight | "Npx"), Container (style tints), ActionSet and
-// card-level actions (Action.OpenUrl → buttons that open a new tab). Unknown element types render as a JSON stub.
+// card-level actions (Action.OpenUrl → buttons that open a new tab). Unknown element types render as a JSON preview.
 import { ExternalLink } from "lucide-react";
 import { CSSProperties, ReactNode } from "react";
 import type { AcAction, AcElement, AdaptiveCard } from "../lib/types";

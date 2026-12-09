@@ -119,3 +119,25 @@ def test_mapping_exports(client):
     assert csv.status_code == 200 and csv.text.startswith("mapping_id,source_system")
     md = client.get("/api/mapping/export.md")
     assert md.status_code == 200 and "| M-NS-01 |" in md.text
+
+
+def test_shipped_snapshot_serves_labelled_synthetic_digest(client):
+    from backend.data import snapshot
+
+    if not snapshot.PATH.is_file():
+        pytest.skip("snapshot.json not exported yet")
+    body = client.get("/api/digests/current", headers={"X-View-As": "REGIONAL_LEAD:APAC"}).json()
+    assert body["source"] == "synthetic" and body["degraded_reason"]
+    d = body["data"]
+    assert list(d["sections"]["top"]) == ["APAC"] and d["view_note"]
+    assert all(i["redacted"] for i in d["sections"]["compliance"])
+    ch = client.get(f"/api/channels/{d['sections']['top']['APAC'][0]['golden_channel_id']}",
+                    headers={"X-View-As": "REGIONAL_LEAD:APAC"}).json()
+    assert ch["source"] == "synthetic" and all(c["summary"] is None for c in ch["data"]["compliance"])
+
+
+def test_run_trigger_labels():
+    assert ops._trigger_label("APP_RUN_NOW", "ONE_TIME") == "ONE_TIME"
+    assert ops._trigger_label("BACKFILL", "ONE_TIME") == "BACKFILL"
+    assert ops._trigger_label("SCHEDULE", "PERIODIC") == "PERIODIC"
+    assert ops._trigger_label(None, None) == "ONE_TIME"

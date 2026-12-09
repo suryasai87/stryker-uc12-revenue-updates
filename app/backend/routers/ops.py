@@ -128,6 +128,17 @@ def _ts(ms) -> str | None:
     return dt.datetime.fromtimestamp(ms / 1000, tz=dt.timezone.utc).isoformat() if ms else None
 
 
+def _trigger_label(param: str | None, jobs_trigger: str | None) -> str:
+    """The business trigger passed as a job parameter (APP_RUN_NOW / BACKFILL / SCHEDULE) wins over the Jobs API
+    trigger (ONE_TIME / PERIODIC); a scheduled run keeps the default parameter SCHEDULE."""
+    p = (param or "").upper()
+    if jobs_trigger == "PERIODIC" or p == "SCHEDULE":
+        return "PERIODIC"
+    if p == "APP_RUN_NOW":
+        return "ONE_TIME"
+    return p or jobs_trigger or "ONE_TIME"
+
+
 def _run_view(run, known: dict[int, dict]) -> dict:
     st = run.state
     params = {p.name: p.value for p in (getattr(run, "job_parameters", None) or [])}
@@ -145,10 +156,11 @@ def _run_view(run, known: dict[int, dict]) -> dict:
         tasks.append({"task_key": t.task_key, "state": getattr(getattr(ts, "life_cycle_state", None), "value", None) or "PENDING",
                       "result_state": getattr(getattr(ts, "result_state", None), "value", None),
                       "start_time": _ts(t.start_time), "duration_s": tdur})
+    tasks.sort(key=lambda t: (t["start_time"] is None, t["start_time"] or "", t["task_key"]))
     host = workspace_host()
     return {"run_id": rid, "state": getattr(getattr(st, "life_cycle_state", None), "value", None) or "PENDING",
             "result_state": getattr(getattr(st, "result_state", None), "value", None),
-            "trigger": getattr(getattr(run, "trigger", None), "value", None) or "ONE_TIME",
+            "trigger": _trigger_label(params.get("trigger"), getattr(getattr(run, "trigger", None), "value", None)),
             "as_of_week": params.get("as_of_week"), "requested_by": k.get("requested_by") or (
                 params.get("requested_by") if params.get("requested_by") not in (None, "none") else None),
             "start_time": _ts(run.start_time), "end_time": _ts(run.end_time), "duration_s": dur,
@@ -160,7 +172,8 @@ def _known_runs() -> dict[int, dict]:
     try:
         s = get_settings().pg_schema
         with lakebase.connection() as conn:
-            rows = lakebase.fetch_all(conn, f"SELECT r.run_id, r.requested_by, coalesce(r.digest_id, d.digest_id) AS digest_id "
+            rows = lakebase.fetch_all(conn, f"SELECT coalesce(r.run_id, d.run_id) AS run_id, r.requested_by, "
+                                            f"coalesce(r.digest_id, d.digest_id) AS digest_id "
                                             f"FROM {s}.job_run r FULL OUTER JOIN {s}.digest d ON d.run_id = r.run_id")
             return {int(r["run_id"]): r for r in rows if r["run_id"] is not None}
     except Exception:  # noqa: BLE001
@@ -182,6 +195,18 @@ def _tables_info() -> list[dict]:
     return val
 
 
+def _topo(tasks) -> list:
+    """Tasks in DAG order (dependencies first; ties by key)."""
+    deps = {t.task_key: [d.task_key for d in (t.depends_on or [])] for t in tasks}
+    depth: dict[str, int] = {}
+
+    def d(k, seen=()):
+        if k not in depth:
+            depth[k] = 0 if not deps.get(k) or k in seen else 1 + max(d(x, seen + (k,)) for x in deps[k])
+        return depth[k]
+    return sorted(tasks, key=lambda t: (d(t.task_key), t.task_key))
+
+
 def _job_def(job) -> dict:
     st = job.settings
     host = workspace_host()
@@ -191,7 +216,7 @@ def _job_def(job) -> dict:
                          "pause_status": getattr(sched.pause_status, "value", str(sched.pause_status)),
                          "description": "Every Monday 07:00 UTC (paused in this demo workspace — use Run now)"} if sched else None,
             "tasks": [{"task_key": t.task_key, "depends_on": [d.task_key for d in (t.depends_on or [])],
-                       "description": t.description or "", "kind": "spark_python_task (serverless)"} for t in (st.tasks or [])],
+                       "description": t.description or "", "kind": "spark_python_task (serverless)"} for t in _topo(st.tasks or [])],
             "compute": "Serverless jobs compute (environment version 3)"}
 
 

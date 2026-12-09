@@ -75,7 +75,7 @@ export const NODES: FlowNode[] = [
 
   // ---- lane B: Unity Catalog medallion
   { id: "bronze", x: 40, y: B, w: 250, h: HN, step: 4, title: "Bronze", icon: <Database {...IC} />, accent: TEAL,
-    subtitle: "Extracts as delivered — native field names (netamount, LineAmount, CustAccount…)" },
+    subtitle: "Extracts as delivered — native field names (foreignamount, LINEAMOUNT, ACCOUNTNUM…)" },
   { id: "silver", x: 430, y: B, w: 330, h: HN, step: 5, title: "Silver", icon: <Layers {...IC} />, accent: TEAL,
     subtitle: "Conformed revenue lines",
     body: chips(TEAL, ["MDM crosswalk resolves cross-ERP duplicates", "FX → USD", "NetSuite sign convention", "DQ exceptions"]) },

@@ -53,7 +53,8 @@ TABLES = [
         owner text, escalation_level integer NOT NULL DEFAULT 0, first_seen_digest text NOT NULL,
         last_seen_digest text NOT NULL, first_seen_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL,
         acknowledged_by text, acknowledged_at timestamptz, resolved_at timestamptz, note text,
-        alerted_rules text[] NOT NULL DEFAULT '{{}}', updated_at timestamptz NOT NULL DEFAULT now())""",
+        alerted_rules text[] NOT NULL DEFAULT '{{}}', sla_started_at timestamptz,
+        updated_at timestamptz NOT NULL DEFAULT now())""",
      "Tracked watch items (zero/negative sales, contracts, compliance) with triage state and escalation level"),
     ("watch_item_event", """CREATE TABLE IF NOT EXISTS {s}.watch_item_event (
         event_id text PRIMARY KEY, item_id text NOT NULL, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL,
@@ -87,6 +88,7 @@ TABLES = [
      "Agent proposals the user confirmed (one use per signed token, idempotent per key)"),
 ]
 INDEXES = [
+    "ALTER TABLE {s}.watch_item ADD COLUMN IF NOT EXISTS sla_started_at timestamptz",
     "CREATE UNIQUE INDEX IF NOT EXISTS watch_item_key_uq ON {s}.watch_item (item_key)",
     "CREATE INDEX IF NOT EXISTS watch_item_event_item ON {s}.watch_item_event (item_id, at)",
     "CREATE INDEX IF NOT EXISTS digest_asof ON {s}.digest (as_of_week_end DESC, published_at DESC)",

@@ -171,15 +171,58 @@ def main() -> None:
                 msgs = api("/api/outbox?kind=WEEKLY_DIGEST&channel=teams")["data"]
                 card_msg = next((m for m in msgs if new and m["digest_id"] == new[0]["digest_id"]), None)
                 check("run now: Teams card in the outbox", card_msg is not None, f"{card_msg and (card_msg['message_id'], card_msg['status'])}")
-                if card_msg:
-                    page.goto(a.url + "/alerting", wait_until="domcontentloaded")
-                    page.get_by_text(card_msg["subject"]).first.click()
-                    page.locator("[data-testid=outbox-detail]").wait_for(timeout=30_000)
-                    page.wait_for_timeout(1000)
-                    page.screenshot(path=str(SHOTS / "17-teams-card-outbox.png"), full_page=False)
             except Exception as exc:  # noqa: BLE001
                 page.screenshot(path=str(SHOTS / "16-run-now-published.png"))
                 check("run now: job run from the app published a digest", False, str(exc)[:300])
+
+        # the latest weekly Teams card rendered from the outbox, as Teams would show it
+        page.goto(a.url + "/alerting", wait_until="domcontentloaded")
+        try:
+            page.locator("[data-testid=outbox-kind]").select_option("WEEKLY_DIGEST", timeout=45_000)
+            page.locator("[data-testid=outbox-channel]").select_option("teams")
+            page.locator("[data-testid=outbox-table] [data-testid=data-row]").first.click(timeout=45_000)
+            page.locator("[data-testid=outbox-detail] [data-testid=ac-factset]").first.wait_for(timeout=45_000)
+            page.locator("[data-testid=outbox-detail]").scroll_into_view_if_needed()
+            page.wait_for_timeout(1000)
+            page.screenshot(path=str(SHOTS / "17-teams-card-outbox.png"))
+            blocks = page.locator("[data-testid=outbox-detail] [data-testid=ac-textblock]").count()
+            check("outbox: Teams Adaptive Card renders in-app", blocks > 5, f"text blocks={blocks}")
+        except Exception as exc:  # noqa: BLE001
+            check("outbox: Teams Adaptive Card renders in-app", False, str(exc)[:200])
+
+        # governed configuration: edit an alert rule with a reason → change-history row
+        rules = api("/api/alerting")["data"]["rules"]
+        zr = next(r for r in rules if r["rule_id"] == "ACTIVE_ZERO_SALES")
+        new_sla = "120" if zr["ack_sla_hours"] != 120 else "168"
+        page.goto(a.url + "/alerting", wait_until="domcontentloaded")
+        try:
+            page.locator("[data-testid=edit-rule-ACTIVE_ZERO_SALES]").click(timeout=45_000)
+            page.locator("[data-testid=rule-sla]").fill(new_sla)
+            page.locator("[data-testid=rule-reason]").fill("Weekly cadence review: zero-sales follow-up within 5 days")
+            page.locator("[data-testid=rule-save]").click()
+            page.wait_for_timeout(2500)
+            hist = api("/api/alerting/history")["data"]
+            ok = any(h["key"] == "ACTIVE_ZERO_SALES" and str(h["new_value"].get("ack_sla_hours")) == new_sla for h in hist)
+            check("governance: rule edit with reason → rule_change row", ok, f"ack_sla_hours → {new_sla}")
+        except Exception as exc:  # noqa: BLE001
+            check("governance: rule edit with reason → rule_change row", False, str(exc)[:200])
+
+        # admin: grant a role in-app → audited
+        page.goto(a.url + "/admin", wait_until="domcontentloaded")
+        persona = "regional.lead.apac@example.com"
+        try:
+            if not any(g["email"] == persona for g in api("/api/admin/grants")["data"]):
+                page.locator("[data-testid=grant-email]").fill(persona, timeout=45_000)
+                page.locator("[data-testid=grant-role]").select_option("REGIONAL_LEAD")
+                page.locator("[data-testid=grant-region]").select_option("APAC")
+                page.locator("[data-testid=grant-reason]").fill("APAC sales leadership pilot user")
+                page.locator("[data-testid=grant-submit]").click()
+                page.wait_for_timeout(2500)
+            audit = api("/api/admin/audit")["data"]
+            check("admin: role grant → access_audit row", any(x["target_email"] == persona and x["action"] == "GRANT" for x in audit))
+            page.screenshot(path=str(SHOTS / "10-admin.png"))
+        except Exception as exc:  # noqa: BLE001
+            check("admin: role grant → access_audit row", False, str(exc)[:200])
 
         # 6 · view-as Regional Lead APAC
         page.goto(a.url + "/weekly", wait_until="domcontentloaded")

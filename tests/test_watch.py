@@ -78,3 +78,11 @@ def test_item_view_redacts_compliance_for_non_compliance_view():
     r = _row(section="COMPLIANCE")
     v = watch.item_view(r, default_rules(), dt.datetime(2026, 12, 9, tzinfo=dt.timezone.utc), see_detail=False, can_act=False)
     assert "restricted" in v["detail"].lower() and v["sla_breached"] is True
+
+
+def test_sla_clock_starts_when_the_item_becomes_escalating():
+    r = _row(severity="HIGH")
+    r["first_seen_at"] = dt.datetime(2026, 11, 16, 7, tzinfo=dt.timezone.utc)      # first seen as MEDIUM
+    r["sla_started_at"] = dt.datetime(2026, 11, 23, 7, tzinfo=dt.timezone.utc)     # became HIGH a week later
+    v = watch.item_view(r, default_rules(), dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), see_detail=True, can_act=True)
+    assert v["ack_due_at"].startswith("2026-11-26") and v["sla_breached"] is False

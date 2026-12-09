@@ -458,7 +458,7 @@ export interface OutboxMessage {
 // GET /api/outbox/{id} → Envelope<OutboxMessage> (with payload)
 // POST /api/outbox/{id}/resend (admin) → 200 {message}
 
-// Adaptive Card subset produced by the backend (render these; show unknown element types as a small JSON stub):
+// Adaptive Card subset produced by the backend (render these; show unknown element types as a small JSON preview):
 export type AcElement =
   | { type: "TextBlock"; text: string; size?: "Small" | "Default" | "Medium" | "Large" | "ExtraLarge"; weight?: "Lighter" | "Default" | "Bolder"; color?: "Default" | "Accent" | "Good" | "Warning" | "Attention" | "Light" | "Dark"; isSubtle?: boolean; wrap?: boolean; spacing?: string; separator?: boolean }
   | { type: "FactSet"; facts: { title: string; value: string }[]; spacing?: string; separator?: boolean }
