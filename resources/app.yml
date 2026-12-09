@@ -1,0 +1,54 @@
+resources:
+  apps:
+    uc12_app:
+      name: ${var.app_name}
+      description: "Stryker UC12 · weekly channel revenue updates for the Division Head (NetSuite + D365 via Global MDM), chat, Teams alerts, mapping docs"
+      source_code_path: ../app
+      config:
+        command: ["python", "app.py"]
+        env:
+          - {name: UC12_APP_NAME, value: "${var.app_name}"}
+          - {name: UC12_CATALOG, value: "${var.catalog}"}
+          - {name: UC12_SCHEMA, value: "${var.schema}"}
+          - {name: UC12_PG_SCHEMA, value: "${var.schema}"}
+          - {name: UC12_LAKEBASE_PROJECT, value: "${var.lakebase_project}"}
+          - {name: UC12_LAKEBASE_BRANCH, value: "${var.lakebase_branch}"}
+          - {name: UC12_LAKEBASE_ENDPOINT, value: primary}
+          - {name: UC12_LAKEBASE_DATABASE, value: databricks_postgres}
+          - {name: UC12_WAREHOUSE_ID, value_from: sql-warehouse}
+          - {name: UC12_JOB_ID, value_from: weekly-job}
+          - {name: UC12_GENIE_SPACE_ID, value_from: genie-space}
+          - {name: UC12_LLM_ENDPOINT, value_from: agent-model}
+          - {name: AGENT_SIGNING_KEY, value_from: agent-signing-key}
+          - {name: BOOTSTRAP_ADMINS, value: "${var.bootstrap_admins}"}
+          - {name: UC12_PUBLISHER_PG_ROLE, value: "${var.bootstrap_admins}"}
+          - {name: TEAMS_WEBHOOK_URL, value: none}
+          - {name: DIGEST_EMAIL_TO, value: none}
+      resources:
+        - name: lakebase
+          postgres:
+            branch: projects/${var.lakebase_project}/branches/${var.lakebase_branch}
+            database: projects/${var.lakebase_project}/branches/${var.lakebase_branch}/databases/${var.lakebase_database}
+            permission: CAN_CONNECT_AND_CREATE
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: weekly-job
+          job:
+            id: ${resources.jobs.weekly.id}
+            permission: CAN_MANAGE_RUN
+        - name: genie-space
+          genie_space:
+            name: "${var.app_name} · Channel revenue"
+            space_id: ${var.genie_space_id}
+            permission: CAN_RUN
+        - name: agent-model
+          serving_endpoint:
+            name: ${var.llm_endpoint}
+            permission: CAN_QUERY
+        - name: agent-signing-key
+          secret:
+            scope: ${var.secret_scope}
+            key: agent-signing-key
+            permission: READ

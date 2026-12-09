@@ -1,0 +1,67 @@
+# =============================================================================================================
+# stryker-uc12-revenue-updates — Declarative Automation Bundle
+#
+#   app  ${var.app_name}            FastAPI + React monolith (resources/app.yml), Lakebase schema owned by its SP
+#   job  ${var.app_name}-weekly     serverless: validate_sources → build_silver → build_gold → publish_digest
+#                                   (Mondays 07:00 UTC, PAUSED; "Run now" from the app via CAN_MANAGE_RUN)
+#
+#   scripts/deploy.sh   (build UI → bundle deploy → app deploy → UC grants → verify)
+# =============================================================================================================
+bundle:
+  name: stryker_uc12_revenue_updates
+
+include:
+  - resources/*.yml
+
+sync:
+  include:
+    - app/static/**
+  exclude:
+    - frontend/**
+    - tests/**
+    - docs/**
+    - "**/__pycache__/**"
+    - "**/node_modules/**"
+
+variables:
+  app_name:
+    description: Databricks App name (prefixes the job, the Genie space and the secret scope)
+    default: stryker-uc12-revenue-updates
+  catalog:
+    description: Unity Catalog catalog
+    default: serverless_stable_bico5u_catalog
+  schema:
+    description: UC schema (bronze / silver / gold) and Postgres schema of the app
+    default: stryker_uc12_revenue_updates
+  warehouse_id:
+    description: SQL warehouse (app read tier, Genie, local bootstrap)
+    default: caa78c73ee203340
+  lakebase_project:
+    description: Lakebase autoscale project (shared; the app owns only its schema)
+    default: stryker-demo
+  lakebase_branch:
+    default: production
+  lakebase_database:
+    description: Lakebase database resource id (Postgres name databricks_postgres)
+    default: databricks-postgres
+  genie_space_id:
+    description: Genie space created by scripts/create_genie_space.py
+    default: 01f1f3ad10cc1e7aac1b746ff438de19
+  llm_endpoint:
+    default: databricks-claude-sonnet-5
+  secret_scope:
+    default: stryker-uc12-revenue-updates
+  bootstrap_admins:
+    description: Bootstrap admin(s) of the app — the deployer
+    default: ${workspace.current_user.userName}
+
+targets:
+  demo:
+    default: true
+    mode: production
+    workspace:
+      host: https://fevm-serverless-stable-bico5u.cloud.databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/demo
+    permissions:
+      - user_name: ${workspace.current_user.userName}
+        level: CAN_MANAGE

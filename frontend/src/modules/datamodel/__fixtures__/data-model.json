@@ -1,0 +1,3681 @@
+{
+ "catalog": "serverless_stable_bico5u_catalog",
+ "schemas": [
+  {
+   "name": "stryker_uc12_revenue_updates",
+   "comment": "Unity Catalog medallion for the weekly revenue update: bronze (native NetSuite, Dynamics 365 and Global MDM extracts) → silver (MDM-conformed, USD) → gold (weekly facts).",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates"
+  },
+  {
+   "name": "stryker_uc12_revenue_updates",
+   "comment": "The app's operational state: digests, watch items + triage events, Teams outbox, alert rules, chat, agent runs, roles and audit. Lakebase project stryker-demo, branch production, owned by the app service principal.",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates",
+   "layer": "lakebase_app"
+  }
+ ],
+ "tables": [
+  {
+   "name": "bronze_netsuite_subsidiary",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Oracle NetSuite subsidiaries (SuiteQL `subsidiary`), raw extract. Legal entities that bill Americas and APAC channels; the parent also books US export sales to the Middle East.",
+   "row_count": 10,
+   "primary_key": [
+    "id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_netsuite_subsidiary",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INT",
+     "comment": "NetSuite internal id of the subsidiary",
+     "nullable": false
+    },
+    {
+     "name": "name",
+     "type": "STRING",
+     "comment": "Subsidiary name",
+     "nullable": true
+    },
+    {
+     "name": "legalname",
+     "type": "STRING",
+     "comment": "Registered legal name",
+     "nullable": true
+    },
+    {
+     "name": "country",
+     "type": "STRING",
+     "comment": "Country of the subsidiary (ISO 3166-1 alpha-2)",
+     "nullable": true
+    },
+    {
+     "name": "currency",
+     "type": "STRING",
+     "comment": "Base (functional) currency, BUILTIN.DF display value (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "parent",
+     "type": "INT",
+     "comment": "Internal id of the parent subsidiary (NULL for the root)",
+     "nullable": true
+    },
+    {
+     "name": "iselimination",
+     "type": "STRING",
+     "comment": "T = elimination subsidiary used for consolidation only",
+     "nullable": true
+    },
+    {
+     "name": "isinactive",
+     "type": "STRING",
+     "comment": "T = inactive",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_netsuite_customer",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Oracle NetSuite customers (SuiteQL `customer`) = selling channels / partners, raw extract. Name variants and a legacy duplicate record are kept as delivered; the Global MDM crosswalk resolves them to golden channels.",
+   "row_count": 57,
+   "primary_key": [
+    "id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_netsuite_customer",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INT",
+     "comment": "NetSuite internal id of the customer (source key in the MDM crosswalk)",
+     "nullable": false
+    },
+    {
+     "name": "entityid",
+     "type": "STRING",
+     "comment": "Customer ID shown in the NetSuite UI",
+     "nullable": true
+    },
+    {
+     "name": "companyname",
+     "type": "STRING",
+     "comment": "Company name as keyed in NetSuite",
+     "nullable": true
+    },
+    {
+     "name": "subsidiary",
+     "type": "INT",
+     "comment": "Primary subsidiary internal id",
+     "nullable": true
+    },
+    {
+     "name": "category",
+     "type": "STRING",
+     "comment": "Customer category: Distributor, Dealer, Agent, GPO, IDN, Tender agent, Intercompany",
+     "nullable": true
+    },
+    {
+     "name": "currency",
+     "type": "STRING",
+     "comment": "Default transaction currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "billcountry",
+     "type": "STRING",
+     "comment": "Default billing address country (ISO alpha-2)",
+     "nullable": true
+    },
+    {
+     "name": "custentity_tax_reg_no",
+     "type": "STRING",
+     "comment": "Custom field: tax registration number (masked), used for MDM matching",
+     "nullable": true
+    },
+    {
+     "name": "isinactive",
+     "type": "STRING",
+     "comment": "T = inactive customer record",
+     "nullable": true
+    },
+    {
+     "name": "datecreated",
+     "type": "TIMESTAMP",
+     "comment": "Record creation timestamp (UTC)",
+     "nullable": true
+    },
+    {
+     "name": "lastmodifieddate",
+     "type": "TIMESTAMP",
+     "comment": "Last modification timestamp (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_netsuite_transaction",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Oracle NetSuite transaction headers (SuiteQL `transaction`) for invoices (CustInvc) and credit memos (CustCred), raw extract incl. voided documents.",
+   "row_count": 62,
+   "primary_key": [
+    "id"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_netsuite_transaction",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INT",
+     "comment": "Transaction internal id",
+     "nullable": false
+    },
+    {
+     "name": "tranid",
+     "type": "STRING",
+     "comment": "Document number (INV… for invoices, CM… for credit memos)",
+     "nullable": true
+    },
+    {
+     "name": "type",
+     "type": "STRING",
+     "comment": "Transaction type: CustInvc = invoice, CustCred = credit memo",
+     "nullable": true
+    },
+    {
+     "name": "trandate",
+     "type": "DATE",
+     "comment": "Transaction (document) date",
+     "nullable": true
+    },
+    {
+     "name": "postingperiod",
+     "type": "STRING",
+     "comment": "Accounting period display value, e.g. Nov 2026",
+     "nullable": true
+    },
+    {
+     "name": "entity",
+     "type": "INT",
+     "comment": "Customer internal id (FK bronze_netsuite_customer.id)",
+     "nullable": true
+    },
+    {
+     "name": "subsidiary",
+     "type": "INT",
+     "comment": "Billing subsidiary internal id (FK bronze_netsuite_subsidiary.id)",
+     "nullable": true
+    },
+    {
+     "name": "currency",
+     "type": "STRING",
+     "comment": "Transaction currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "exchangerate",
+     "type": "DECIMAL(18,6)",
+     "comment": "Rate from transaction currency to the subsidiary base currency",
+     "nullable": true
+    },
+    {
+     "name": "status",
+     "type": "STRING",
+     "comment": "Document status display value (Open, Paid In Full, Fully Applied)",
+     "nullable": true
+    },
+    {
+     "name": "voided",
+     "type": "STRING",
+     "comment": "T = voided document (excluded from revenue)",
+     "nullable": true
+    },
+    {
+     "name": "memo",
+     "type": "STRING",
+     "comment": "Header memo",
+     "nullable": true
+    },
+    {
+     "name": "createddate",
+     "type": "TIMESTAMP",
+     "comment": "Created timestamp (UTC)",
+     "nullable": true
+    },
+    {
+     "name": "lastmodifieddate",
+     "type": "TIMESTAMP",
+     "comment": "Last modified timestamp (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_netsuite_transactionline",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Oracle NetSuite item lines (SuiteQL `transactionLine`, mainline = F, taxline = F), raw extract. NetSuite posts sales lines as credits: invoice lines carry NEGATIVE quantity and foreignamount, credit memo lines POSITIVE.",
+   "row_count": 62,
+   "primary_key": [
+    "transaction",
+    "id"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_netsuite_transactionline",
+   "columns": [
+    {
+     "name": "transaction",
+     "type": "INT",
+     "comment": "Transaction internal id (FK bronze_netsuite_transaction.id)",
+     "nullable": false
+    },
+    {
+     "name": "id",
+     "type": "INT",
+     "comment": "Line id within the transaction",
+     "nullable": false
+    },
+    {
+     "name": "linesequencenumber",
+     "type": "INT",
+     "comment": "Line sequence number",
+     "nullable": true
+    },
+    {
+     "name": "mainline",
+     "type": "STRING",
+     "comment": "F = item line (header lines are not extracted)",
+     "nullable": true
+    },
+    {
+     "name": "taxline",
+     "type": "STRING",
+     "comment": "F = not a tax line",
+     "nullable": true
+    },
+    {
+     "name": "item",
+     "type": "STRING",
+     "comment": "Item (SKU) display value",
+     "nullable": true
+    },
+    {
+     "name": "memo",
+     "type": "STRING",
+     "comment": "Line description",
+     "nullable": true
+    },
+    {
+     "name": "department",
+     "type": "STRING",
+     "comment": "Department segment = franchise (Orthopaedics, MedSurg, Neurotechnology)",
+     "nullable": true
+    },
+    {
+     "name": "class",
+     "type": "STRING",
+     "comment": "Class segment = product line (Knees, Hips, Robotics, Endoscopy, …)",
+     "nullable": true
+    },
+    {
+     "name": "quantity",
+     "type": "DECIMAL(18,2)",
+     "comment": "Quantity in NetSuite posting sign (negative on invoices)",
+     "nullable": true
+    },
+    {
+     "name": "rate",
+     "type": "DECIMAL(18,2)",
+     "comment": "Unit price in transaction currency (always positive)",
+     "nullable": true
+    },
+    {
+     "name": "foreignamount",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line amount in transaction currency, posting sign (negative = sale)",
+     "nullable": true
+    },
+    {
+     "name": "netamount",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line amount in subsidiary base currency, posting sign",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_d365_custtable",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Microsoft Dynamics 365 Finance & Operations customer accounts (`CustTable` joined to DirPartyTable name), exported per legal entity (DATAAREAID) by Synapse Link, raw.",
+   "row_count": 35,
+   "primary_key": [
+    "ACCOUNTNUM",
+    "DATAAREAID"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_d365_custtable",
+   "columns": [
+    {
+     "name": "ACCOUNTNUM",
+     "type": "STRING",
+     "comment": "Customer account number (unique per DATAAREAID)",
+     "nullable": false
+    },
+    {
+     "name": "DATAAREAID",
+     "type": "STRING",
+     "comment": "Legal entity (company) id, e.g. gb01, de01, us02",
+     "nullable": false
+    },
+    {
+     "name": "NAME",
+     "type": "STRING",
+     "comment": "Organisation name from DirPartyTable as keyed in D365",
+     "nullable": true
+    },
+    {
+     "name": "CUSTGROUP",
+     "type": "STRING",
+     "comment": "Customer group: DIST, DEAL, AGNT, GPO, IDN, TNDR, IC (intercompany)",
+     "nullable": true
+    },
+    {
+     "name": "CURRENCY",
+     "type": "STRING",
+     "comment": "Default currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "COUNTRYREGIONID",
+     "type": "STRING",
+     "comment": "Primary address country, ISO 3166-1 alpha-3 (D365 convention)",
+     "nullable": true
+    },
+    {
+     "name": "VATNUM",
+     "type": "STRING",
+     "comment": "VAT / tax registration number (masked), used for MDM matching",
+     "nullable": true
+    },
+    {
+     "name": "BLOCKED",
+     "type": "INT",
+     "comment": "CustVendorBlocked enum: 0 = No, 1 = Invoice, 2 = All",
+     "nullable": true
+    },
+    {
+     "name": "CREATEDDATETIME",
+     "type": "TIMESTAMP",
+     "comment": "Created timestamp (UTC)",
+     "nullable": true
+    },
+    {
+     "name": "MODIFIEDDATETIME",
+     "type": "TIMESTAMP",
+     "comment": "Modified timestamp (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_d365_custinvoicejour",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Microsoft Dynamics 365 F&O customer invoice journal headers (`CustInvoiceJour`), raw Synapse Link export. Credit notes are invoices with negative amounts.",
+   "row_count": 37,
+   "primary_key": [
+    "INVOICEID",
+    "DATAAREAID"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_d365_custinvoicejour",
+   "columns": [
+    {
+     "name": "INVOICEID",
+     "type": "STRING",
+     "comment": "Invoice number (unique per DATAAREAID)",
+     "nullable": false
+    },
+    {
+     "name": "DATAAREAID",
+     "type": "STRING",
+     "comment": "Legal entity id",
+     "nullable": false
+    },
+    {
+     "name": "INVOICEACCOUNT",
+     "type": "STRING",
+     "comment": "Invoice customer account (FK bronze_d365_custtable.ACCOUNTNUM within DATAAREAID)",
+     "nullable": true
+    },
+    {
+     "name": "ORDERACCOUNT",
+     "type": "STRING",
+     "comment": "Order customer account",
+     "nullable": true
+    },
+    {
+     "name": "INVOICEDATE",
+     "type": "DATE",
+     "comment": "Invoice date",
+     "nullable": true
+    },
+    {
+     "name": "CURRENCYCODE",
+     "type": "STRING",
+     "comment": "Invoice currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "SALESBALANCE",
+     "type": "DECIMAL(18,2)",
+     "comment": "Net amount of the lines excl. tax, invoice currency",
+     "nullable": true
+    },
+    {
+     "name": "SUMTAX",
+     "type": "DECIMAL(18,2)",
+     "comment": "Total tax, invoice currency",
+     "nullable": true
+    },
+    {
+     "name": "INVOICEAMOUNT",
+     "type": "DECIMAL(18,2)",
+     "comment": "Invoice total incl. tax, invoice currency",
+     "nullable": true
+    },
+    {
+     "name": "EXCHRATE",
+     "type": "DECIMAL(18,6)",
+     "comment": "Exchange rate to the accounting currency ×100 (D365 convention)",
+     "nullable": true
+    },
+    {
+     "name": "SALESID",
+     "type": "STRING",
+     "comment": "Sales order id",
+     "nullable": true
+    },
+    {
+     "name": "LEDGERVOUCHER",
+     "type": "STRING",
+     "comment": "General ledger voucher",
+     "nullable": true
+    },
+    {
+     "name": "CREATEDDATETIME",
+     "type": "TIMESTAMP",
+     "comment": "Created timestamp (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_d365_custinvoicetrans",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Microsoft Dynamics 365 F&O customer invoice lines (`CustInvoiceTrans`), raw Synapse Link export. Credit-note lines carry negative QTY and LINEAMOUNT.",
+   "row_count": 37,
+   "primary_key": [
+    "INVOICEID",
+    "DATAAREAID",
+    "LINENUM"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_d365_custinvoicetrans",
+   "columns": [
+    {
+     "name": "INVOICEID",
+     "type": "STRING",
+     "comment": "Invoice number (FK bronze_d365_custinvoicejour.INVOICEID within DATAAREAID)",
+     "nullable": false
+    },
+    {
+     "name": "DATAAREAID",
+     "type": "STRING",
+     "comment": "Legal entity id",
+     "nullable": false
+    },
+    {
+     "name": "LINENUM",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line number (real, D365 convention)",
+     "nullable": false
+    },
+    {
+     "name": "ITEMID",
+     "type": "STRING",
+     "comment": "Item number (SKU)",
+     "nullable": true
+    },
+    {
+     "name": "NAME",
+     "type": "STRING",
+     "comment": "Line description",
+     "nullable": true
+    },
+    {
+     "name": "QTY",
+     "type": "DECIMAL(18,2)",
+     "comment": "Invoiced quantity (negative on credit notes)",
+     "nullable": true
+    },
+    {
+     "name": "SALESPRICE",
+     "type": "DECIMAL(18,2)",
+     "comment": "Unit price, invoice currency",
+     "nullable": true
+    },
+    {
+     "name": "LINEAMOUNT",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line net amount, invoice currency (negative on credit notes)",
+     "nullable": true
+    },
+    {
+     "name": "CURRENCYCODE",
+     "type": "STRING",
+     "comment": "Line currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "INVOICEDATE",
+     "type": "DATE",
+     "comment": "Invoice date",
+     "nullable": true
+    },
+    {
+     "name": "DEFAULTDIMENSIONDISPLAYVALUE",
+     "type": "STRING",
+     "comment": "Financial dimensions BusinessUnit-Franchise-ProductLine",
+     "nullable": true
+    },
+    {
+     "name": "SALESID",
+     "type": "STRING",
+     "comment": "Sales order id",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_channel_golden",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box: golden channel master (one surviving record per real-world selling channel) with lifecycle, legal and compliance status, survivorship metadata and stewardship. System of record for channel identity.",
+   "row_count": 78,
+   "primary_key": [
+    "golden_channel_id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_channel_golden",
+   "columns": [
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel id (GCH-####), the enterprise key for a selling channel",
+     "nullable": false
+    },
+    {
+     "name": "golden_name",
+     "type": "STRING",
+     "comment": "Surviving (cleansed) legal name",
+     "nullable": true
+    },
+    {
+     "name": "channel_type",
+     "type": "STRING",
+     "comment": "Distributor, Dealer, Agent, GPO, IDN or Tender agent",
+     "nullable": true
+    },
+    {
+     "name": "country_iso2",
+     "type": "STRING",
+     "comment": "Country of registration (FK bronze_mdm_region_hierarchy.country_iso2)",
+     "nullable": true
+    },
+    {
+     "name": "lifecycle_status",
+     "type": "STRING",
+     "comment": "ACTIVE, ONBOARDING or INACTIVE",
+     "nullable": true
+    },
+    {
+     "name": "legal_status",
+     "type": "STRING",
+     "comment": "CLEAR, UNDER_REVIEW or BLOCKED (BLOCKED = no new orders/invoices allowed)",
+     "nullable": true
+    },
+    {
+     "name": "legal_status_since",
+     "type": "DATE",
+     "comment": "Date the current legal status took effect",
+     "nullable": true
+    },
+    {
+     "name": "compliance_tier",
+     "type": "STRING",
+     "comment": "STANDARD or ENHANCED (enhanced third-party due diligence)",
+     "nullable": true
+    },
+    {
+     "name": "duns_number",
+     "type": "STRING",
+     "comment": "D-U-N-S number used for matching",
+     "nullable": true
+    },
+    {
+     "name": "tax_registration",
+     "type": "STRING",
+     "comment": "Tax registration number (masked)",
+     "nullable": true
+    },
+    {
+     "name": "survivorship_source",
+     "type": "STRING",
+     "comment": "Source system that won survivorship for name/address: NETSUITE, D365 or STEWARD",
+     "nullable": true
+    },
+    {
+     "name": "survivorship_rule",
+     "type": "STRING",
+     "comment": "Survivorship rule applied",
+     "nullable": true
+    },
+    {
+     "name": "data_steward",
+     "type": "STRING",
+     "comment": "Stewardship team accountable for the record",
+     "nullable": true
+    },
+    {
+     "name": "record_version",
+     "type": "INT",
+     "comment": "Golden record version (increments on every stewarded change)",
+     "nullable": true
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "comment": "Golden record creation timestamp (UTC)",
+     "nullable": true
+    },
+    {
+     "name": "last_stewarded_at",
+     "type": "TIMESTAMP",
+     "comment": "Last steward action (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_xref",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box: source-system crosswalk. Maps every ERP customer record (NetSuite customer id / D365 DATAAREAID|ACCOUNTNUM) to its golden channel, with match method, score and effective dates.",
+   "row_count": 89,
+   "primary_key": [
+    "xref_id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_xref",
+   "columns": [
+    {
+     "name": "xref_id",
+     "type": "STRING",
+     "comment": "Crosswalk row id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel (FK bronze_mdm_channel_golden.golden_channel_id)",
+     "nullable": true
+    },
+    {
+     "name": "source_system",
+     "type": "STRING",
+     "comment": "NETSUITE or D365",
+     "nullable": true
+    },
+    {
+     "name": "source_instance",
+     "type": "STRING",
+     "comment": "Source instance id",
+     "nullable": true
+    },
+    {
+     "name": "source_entity",
+     "type": "STRING",
+     "comment": "Source object (customer / CustTable)",
+     "nullable": true
+    },
+    {
+     "name": "source_key",
+     "type": "STRING",
+     "comment": "Source natural key: NetSuite customer internal id, or D365 DATAAREAID|ACCOUNTNUM",
+     "nullable": true
+    },
+    {
+     "name": "source_name",
+     "type": "STRING",
+     "comment": "Name as keyed in the source (before survivorship)",
+     "nullable": true
+    },
+    {
+     "name": "source_legal_entity",
+     "type": "STRING",
+     "comment": "Billing subsidiary id (NetSuite) or DATAAREAID (D365)",
+     "nullable": true
+    },
+    {
+     "name": "match_method",
+     "type": "STRING",
+     "comment": "DUNS_EXACT, TAX_ID_EXACT, FUZZY_NAME_ADDRESS or STEWARD_MANUAL",
+     "nullable": true
+    },
+    {
+     "name": "match_score",
+     "type": "DECIMAL(5,2)",
+     "comment": "Match confidence 0–100",
+     "nullable": true
+    },
+    {
+     "name": "is_survivor",
+     "type": "STRING",
+     "comment": "Y = this source record won survivorship",
+     "nullable": true
+    },
+    {
+     "name": "xref_status",
+     "type": "STRING",
+     "comment": "ACTIVE or RETIRED (merged legacy record)",
+     "nullable": true
+    },
+    {
+     "name": "effective_from",
+     "type": "DATE",
+     "comment": "Crosswalk valid from",
+     "nullable": true
+    },
+    {
+     "name": "effective_to",
+     "type": "DATE",
+     "comment": "Crosswalk valid to (NULL = open)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_region_hierarchy",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box: commercial region hierarchy country → sub-region → region (Americas, EEMEA, APAC) with ISO alpha-2 and alpha-3 codes.",
+   "row_count": 26,
+   "primary_key": [
+    "country_iso2"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_region_hierarchy",
+   "columns": [
+    {
+     "name": "country_iso2",
+     "type": "STRING",
+     "comment": "ISO 3166-1 alpha-2 country code",
+     "nullable": false
+    },
+    {
+     "name": "country_iso3",
+     "type": "STRING",
+     "comment": "ISO 3166-1 alpha-3 country code (Dynamics 365 uses alpha-3)",
+     "nullable": true
+    },
+    {
+     "name": "country_name",
+     "type": "STRING",
+     "comment": "Country name",
+     "nullable": true
+    },
+    {
+     "name": "sub_region",
+     "type": "STRING",
+     "comment": "Commercial sub-region",
+     "nullable": true
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Commercial region: Americas, EEMEA or APAC",
+     "nullable": true
+    },
+    {
+     "name": "region_code",
+     "type": "STRING",
+     "comment": "Short region code (AMER, EEMEA, APAC)",
+     "nullable": true
+    },
+    {
+     "name": "default_currency",
+     "type": "STRING",
+     "comment": "Default invoicing currency for the country",
+     "nullable": true
+    },
+    {
+     "name": "effective_from",
+     "type": "DATE",
+     "comment": "Hierarchy version valid from",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_contract",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box: channel contract master (distribution, dealer, agency, GPO and tender agreements) with start / end dates, renewal terms and status.",
+   "row_count": 82,
+   "primary_key": [
+    "contract_id"
+   ],
+   "domain": "Contracts & compliance",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_contract",
+   "columns": [
+    {
+     "name": "contract_id",
+     "type": "STRING",
+     "comment": "Contract id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Contracted golden channel (FK bronze_mdm_channel_golden)",
+     "nullable": true
+    },
+    {
+     "name": "contract_type",
+     "type": "STRING",
+     "comment": "Distribution Agreement, Dealer Agreement, Agency Agreement, GPO Pricing Agreement, Tender Framework",
+     "nullable": true
+    },
+    {
+     "name": "franchise_scope",
+     "type": "STRING",
+     "comment": "Franchises covered (All, Orthopaedics, MedSurg, Neurotechnology)",
+     "nullable": true
+    },
+    {
+     "name": "signed_date",
+     "type": "DATE",
+     "comment": "Date the contract was countersigned",
+     "nullable": true
+    },
+    {
+     "name": "start_date",
+     "type": "DATE",
+     "comment": "Contract start date",
+     "nullable": true
+    },
+    {
+     "name": "end_date",
+     "type": "DATE",
+     "comment": "Contract end date",
+     "nullable": true
+    },
+    {
+     "name": "auto_renew",
+     "type": "STRING",
+     "comment": "Y = renews automatically unless notice is given",
+     "nullable": true
+    },
+    {
+     "name": "notice_period_days",
+     "type": "INT",
+     "comment": "Notice period for non-renewal (days)",
+     "nullable": true
+    },
+    {
+     "name": "contract_status",
+     "type": "STRING",
+     "comment": "ACTIVE, IN_RENEWAL, EXPIRED, TERMINATED or PENDING",
+     "nullable": true
+    },
+    {
+     "name": "contract_owner",
+     "type": "STRING",
+     "comment": "Owning commercial / legal team",
+     "nullable": true
+    },
+    {
+     "name": "annual_commitment_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Contracted annual purchase commitment (USD)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_compliance_case",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box: legal & compliance cases attached to golden channels (third-party due diligence, sanctions screening, anti-bribery, regulatory licences, data protection, litigation).",
+   "row_count": 12,
+   "primary_key": [
+    "case_id"
+   ],
+   "domain": "Contracts & compliance",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_compliance_case",
+   "columns": [
+    {
+     "name": "case_id",
+     "type": "STRING",
+     "comment": "Compliance case id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Channel concerned (FK bronze_mdm_channel_golden)",
+     "nullable": true
+    },
+    {
+     "name": "case_type",
+     "type": "STRING",
+     "comment": "Case category",
+     "nullable": true
+    },
+    {
+     "name": "severity",
+     "type": "STRING",
+     "comment": "HIGH, MEDIUM or LOW",
+     "nullable": true
+    },
+    {
+     "name": "case_status",
+     "type": "STRING",
+     "comment": "OPEN, UNDER_REVIEW, REMEDIATION or CLOSED",
+     "nullable": true
+    },
+    {
+     "name": "opened_date",
+     "type": "DATE",
+     "comment": "Date the case was opened",
+     "nullable": true
+    },
+    {
+     "name": "target_close_date",
+     "type": "DATE",
+     "comment": "Target close date",
+     "nullable": true
+    },
+    {
+     "name": "closed_date",
+     "type": "DATE",
+     "comment": "Date closed (NULL while open)",
+     "nullable": true
+    },
+    {
+     "name": "owner_function",
+     "type": "STRING",
+     "comment": "Owning function: Legal, Compliance, Regulatory Affairs, Trade Compliance",
+     "nullable": true
+    },
+    {
+     "name": "restricts_sales",
+     "type": "STRING",
+     "comment": "Y = new orders require Compliance pre-approval while open",
+     "nullable": true
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "comment": "Case summary (restricted: Compliance, Legal and the Division Head only)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "bronze_mdm_fx_rate",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "bronze",
+   "comment": "Global MDM box (reference data): month-average FX rates to USD published by Treasury, used for group reporting of channel revenue.",
+   "row_count": 75,
+   "primary_key": [
+    "currency_code",
+    "rate_month"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.bronze_mdm_fx_rate",
+   "columns": [
+    {
+     "name": "currency_code",
+     "type": "STRING",
+     "comment": "ISO 4217 currency",
+     "nullable": false
+    },
+    {
+     "name": "rate_month",
+     "type": "DATE",
+     "comment": "First day of the month the rate applies to",
+     "nullable": false
+    },
+    {
+     "name": "rate_to_usd",
+     "type": "DECIMAL(18,8)",
+     "comment": "USD per 1 unit of currency (month average)",
+     "nullable": true
+    },
+    {
+     "name": "rate_type",
+     "type": "STRING",
+     "comment": "MONTH_AVG",
+     "nullable": true
+    },
+    {
+     "name": "source",
+     "type": "STRING",
+     "comment": "Publishing source",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_channel",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "Conformed golden channels: one row per real-world selling channel with its region, lifecycle, legal and compliance status and the ERPs that bill it.",
+   "row_count": 78,
+   "primary_key": [
+    "golden_channel_id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_channel",
+   "columns": [
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel id (GCH-####) from the Global MDM",
+     "nullable": false
+    },
+    {
+     "name": "channel_name",
+     "type": "STRING",
+     "comment": "Surviving legal name",
+     "nullable": true
+    },
+    {
+     "name": "channel_type",
+     "type": "STRING",
+     "comment": "Distributor, Dealer, Agent, GPO, IDN or Tender agent",
+     "nullable": true
+    },
+    {
+     "name": "country",
+     "type": "STRING",
+     "comment": "Country (ISO 3166-1 alpha-2)",
+     "nullable": true
+    },
+    {
+     "name": "country_name",
+     "type": "STRING",
+     "comment": "Country name",
+     "nullable": true
+    },
+    {
+     "name": "sub_region",
+     "type": "STRING",
+     "comment": "Commercial sub-region",
+     "nullable": true
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": true
+    },
+    {
+     "name": "lifecycle_status",
+     "type": "STRING",
+     "comment": "ACTIVE, ONBOARDING or INACTIVE",
+     "nullable": true
+    },
+    {
+     "name": "legal_status",
+     "type": "STRING",
+     "comment": "CLEAR, UNDER_REVIEW or BLOCKED",
+     "nullable": true
+    },
+    {
+     "name": "legal_status_since",
+     "type": "DATE",
+     "comment": "Date the legal status took effect",
+     "nullable": true
+    },
+    {
+     "name": "compliance_tier",
+     "type": "STRING",
+     "comment": "STANDARD or ENHANCED due diligence",
+     "nullable": true
+    },
+    {
+     "name": "survivorship_source",
+     "type": "STRING",
+     "comment": "NETSUITE, D365 or STEWARD",
+     "nullable": true
+    },
+    {
+     "name": "survivorship_rule",
+     "type": "STRING",
+     "comment": "Survivorship rule applied by the MDM",
+     "nullable": true
+    },
+    {
+     "name": "data_steward",
+     "type": "STRING",
+     "comment": "Accountable stewardship team",
+     "nullable": true
+    },
+    {
+     "name": "record_version",
+     "type": "INT",
+     "comment": "Golden record version",
+     "nullable": true
+    },
+    {
+     "name": "source_systems",
+     "type": "ARRAY<STRING>",
+     "comment": "ERPs with an active crosswalk row (more than one = consolidated cross-ERP duplicate)",
+     "nullable": true
+    },
+    {
+     "name": "source_record_count",
+     "type": "INT",
+     "comment": "Active source customer records mapped to the channel",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_channel_xref",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "Active MDM crosswalk rows conformed: source system + source key → golden channel, with match method and survivorship.",
+   "row_count": 89,
+   "primary_key": [
+    "xref_id"
+   ],
+   "domain": "Channel identity",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_channel_xref",
+   "columns": [
+    {
+     "name": "xref_id",
+     "type": "STRING",
+     "comment": "Crosswalk row id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel the source record belongs to",
+     "nullable": true
+    },
+    {
+     "name": "source_system",
+     "type": "STRING",
+     "comment": "NETSUITE or D365",
+     "nullable": true
+    },
+    {
+     "name": "source_key",
+     "type": "STRING",
+     "comment": "NetSuite customer internal id, or D365 DATAAREAID|ACCOUNTNUM",
+     "nullable": true
+    },
+    {
+     "name": "source_name",
+     "type": "STRING",
+     "comment": "Name as keyed in the source",
+     "nullable": true
+    },
+    {
+     "name": "source_legal_entity",
+     "type": "STRING",
+     "comment": "NetSuite subsidiary id or D365 DATAAREAID",
+     "nullable": true
+    },
+    {
+     "name": "match_method",
+     "type": "STRING",
+     "comment": "DUNS_EXACT, TAX_ID_EXACT, FUZZY_NAME_ADDRESS or STEWARD_MANUAL",
+     "nullable": true
+    },
+    {
+     "name": "match_score",
+     "type": "DECIMAL(5,2)",
+     "comment": "Match confidence 0–100",
+     "nullable": true
+    },
+    {
+     "name": "is_survivor",
+     "type": "BOOLEAN",
+     "comment": "This source record won survivorship",
+     "nullable": true
+    },
+    {
+     "name": "xref_status",
+     "type": "STRING",
+     "comment": "ACTIVE or RETIRED",
+     "nullable": true
+    },
+    {
+     "name": "effective_from",
+     "type": "DATE",
+     "comment": "Valid from",
+     "nullable": true
+    },
+    {
+     "name": "effective_to",
+     "type": "DATE",
+     "comment": "Valid to (NULL = open)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_revenue_line",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "One conformed revenue line per ERP document line: golden channel via the MDM crosswalk, NetSuite posting sign flipped, D365 EXCHRATE ÷ 100, amounts in USD at the month-average rate.",
+   "row_count": 99,
+   "primary_key": [
+    "line_id"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_revenue_line",
+   "columns": [
+    {
+     "name": "line_id",
+     "type": "STRING",
+     "comment": "Conformed line id (<system>:<document>:<line>)",
+     "nullable": false
+    },
+    {
+     "name": "source_system",
+     "type": "STRING",
+     "comment": "NETSUITE or D365",
+     "nullable": true
+    },
+    {
+     "name": "source_doc",
+     "type": "STRING",
+     "comment": "Document number (NetSuite tranid / D365 INVOICEID)",
+     "nullable": true
+    },
+    {
+     "name": "source_line",
+     "type": "STRING",
+     "comment": "Line number in the source document",
+     "nullable": true
+    },
+    {
+     "name": "doc_type",
+     "type": "STRING",
+     "comment": "INVOICE or CREDIT_MEMO",
+     "nullable": true
+    },
+    {
+     "name": "doc_date",
+     "type": "DATE",
+     "comment": "Document date",
+     "nullable": true
+    },
+    {
+     "name": "week_start",
+     "type": "DATE",
+     "comment": "Monday of the ISO week of doc_date",
+     "nullable": true
+    },
+    {
+     "name": "iso_week",
+     "type": "STRING",
+     "comment": "ISO week, e.g. 2026-W49",
+     "nullable": true
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel resolved through the MDM crosswalk (NULL when unmapped)",
+     "nullable": true
+    },
+    {
+     "name": "source_customer_key",
+     "type": "STRING",
+     "comment": "Source customer key used for the crosswalk lookup",
+     "nullable": true
+    },
+    {
+     "name": "legal_entity",
+     "type": "STRING",
+     "comment": "Billing subsidiary / legal entity",
+     "nullable": true
+    },
+    {
+     "name": "item_code",
+     "type": "STRING",
+     "comment": "Item (SKU)",
+     "nullable": true
+    },
+    {
+     "name": "item_description",
+     "type": "STRING",
+     "comment": "Line description",
+     "nullable": true
+    },
+    {
+     "name": "franchise",
+     "type": "STRING",
+     "comment": "Orthopaedics, MedSurg or Neurotechnology",
+     "nullable": true
+    },
+    {
+     "name": "product_line",
+     "type": "STRING",
+     "comment": "Product line",
+     "nullable": true
+    },
+    {
+     "name": "quantity",
+     "type": "DECIMAL(18,2)",
+     "comment": "Quantity, sales positive",
+     "nullable": true
+    },
+    {
+     "name": "currency",
+     "type": "STRING",
+     "comment": "Document currency (ISO 4217)",
+     "nullable": true
+    },
+    {
+     "name": "amount_local",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line amount in document currency, sales positive / credits negative",
+     "nullable": true
+    },
+    {
+     "name": "fx_month",
+     "type": "DATE",
+     "comment": "First day of the month whose average rate converts the line",
+     "nullable": true
+    },
+    {
+     "name": "fx_rate_to_usd",
+     "type": "DECIMAL(18,8)",
+     "comment": "USD per unit of the document currency",
+     "nullable": true
+    },
+    {
+     "name": "amount_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Line amount in USD",
+     "nullable": true
+    },
+    {
+     "name": "is_excluded",
+     "type": "BOOLEAN",
+     "comment": "Excluded from revenue (voided, intercompany or unmapped)",
+     "nullable": true
+    },
+    {
+     "name": "exclusion_reason",
+     "type": "STRING",
+     "comment": "VOIDED, INTERCOMPANY or UNMAPPED_CUSTOMER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_contract",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "Conformed channel contracts with typed dates, auto-renew flag and status.",
+   "row_count": 82,
+   "primary_key": [
+    "contract_id"
+   ],
+   "domain": "Contracts & compliance",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_contract",
+   "columns": [
+    {
+     "name": "contract_id",
+     "type": "STRING",
+     "comment": "Contract id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Contracted golden channel",
+     "nullable": true
+    },
+    {
+     "name": "contract_type",
+     "type": "STRING",
+     "comment": "Distribution, Dealer, Agency, GPO Pricing or Tender Framework",
+     "nullable": true
+    },
+    {
+     "name": "franchise_scope",
+     "type": "STRING",
+     "comment": "Franchises covered",
+     "nullable": true
+    },
+    {
+     "name": "start_date",
+     "type": "DATE",
+     "comment": "Start date",
+     "nullable": true
+    },
+    {
+     "name": "end_date",
+     "type": "DATE",
+     "comment": "End date",
+     "nullable": true
+    },
+    {
+     "name": "auto_renew",
+     "type": "BOOLEAN",
+     "comment": "Renews automatically unless notice is given",
+     "nullable": true
+    },
+    {
+     "name": "notice_period_days",
+     "type": "INT",
+     "comment": "Notice period for non-renewal (days)",
+     "nullable": true
+    },
+    {
+     "name": "contract_status",
+     "type": "STRING",
+     "comment": "ACTIVE, IN_RENEWAL, EXPIRED, TERMINATED or PENDING",
+     "nullable": true
+    },
+    {
+     "name": "contract_owner",
+     "type": "STRING",
+     "comment": "Owning commercial / legal team",
+     "nullable": true
+    },
+    {
+     "name": "annual_commitment_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Annual purchase commitment (USD)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_compliance_case",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "Conformed legal & compliance cases with an open flag; the summary is restricted to Compliance, Legal and the Division Head.",
+   "row_count": 12,
+   "primary_key": [
+    "case_id"
+   ],
+   "domain": "Contracts & compliance",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_compliance_case",
+   "columns": [
+    {
+     "name": "case_id",
+     "type": "STRING",
+     "comment": "Compliance case id",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Channel concerned",
+     "nullable": true
+    },
+    {
+     "name": "case_type",
+     "type": "STRING",
+     "comment": "Case category",
+     "nullable": true
+    },
+    {
+     "name": "severity",
+     "type": "STRING",
+     "comment": "HIGH, MEDIUM or LOW",
+     "nullable": true
+    },
+    {
+     "name": "case_status",
+     "type": "STRING",
+     "comment": "OPEN, UNDER_REVIEW, REMEDIATION or CLOSED",
+     "nullable": true
+    },
+    {
+     "name": "is_open",
+     "type": "BOOLEAN",
+     "comment": "Not CLOSED",
+     "nullable": true
+    },
+    {
+     "name": "opened_date",
+     "type": "DATE",
+     "comment": "Opened",
+     "nullable": true
+    },
+    {
+     "name": "target_close_date",
+     "type": "DATE",
+     "comment": "Target close date",
+     "nullable": true
+    },
+    {
+     "name": "closed_date",
+     "type": "DATE",
+     "comment": "Closed (NULL while open)",
+     "nullable": true
+    },
+    {
+     "name": "owner_function",
+     "type": "STRING",
+     "comment": "Legal, Compliance, Regulatory Affairs or Trade Compliance",
+     "nullable": true
+    },
+    {
+     "name": "restricts_sales",
+     "type": "BOOLEAN",
+     "comment": "New orders need Compliance pre-approval while open",
+     "nullable": true
+    },
+    {
+     "name": "summary",
+     "type": "STRING",
+     "comment": "Case summary (restricted)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "silver_dq_exception",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "silver",
+   "comment": "Source lines that did not make it into revenue as-is, with the reason and the check that caught them.",
+   "row_count": 4,
+   "primary_key": [
+    "exception_id"
+   ],
+   "domain": "Data quality",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.silver_dq_exception",
+   "columns": [
+    {
+     "name": "exception_id",
+     "type": "STRING",
+     "comment": "Exception id",
+     "nullable": false
+    },
+    {
+     "name": "check_id",
+     "type": "STRING",
+     "comment": "Data-quality check that raised it",
+     "nullable": true
+    },
+    {
+     "name": "reason",
+     "type": "STRING",
+     "comment": "VOIDED_DOC, INTERCOMPANY or UNMAPPED_CUSTOMER",
+     "nullable": true
+    },
+    {
+     "name": "source_system",
+     "type": "STRING",
+     "comment": "NETSUITE or D365",
+     "nullable": true
+    },
+    {
+     "name": "source_doc",
+     "type": "STRING",
+     "comment": "Source document number",
+     "nullable": true
+    },
+    {
+     "name": "source_customer_key",
+     "type": "STRING",
+     "comment": "Source customer key",
+     "nullable": true
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel when known",
+     "nullable": true
+    },
+    {
+     "name": "amount_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Amount affected (USD)",
+     "nullable": true
+    },
+    {
+     "name": "detail",
+     "type": "STRING",
+     "comment": "What happened",
+     "nullable": true
+    },
+    {
+     "name": "detected_at",
+     "type": "TIMESTAMP",
+     "comment": "When the run detected it (UTC)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "gold_weekly_channel_revenue",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "gold",
+   "comment": "Net revenue per golden channel and ISO week: invoices − credit memos in USD, with the ERPs that billed it.",
+   "row_count": 172,
+   "primary_key": [
+    "week_start",
+    "golden_channel_id"
+   ],
+   "domain": "Revenue lines",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.gold_weekly_channel_revenue",
+   "columns": [
+    {
+     "name": "week_start",
+     "type": "DATE",
+     "comment": "Monday of the ISO week",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel",
+     "nullable": false
+    },
+    {
+     "name": "iso_week",
+     "type": "STRING",
+     "comment": "ISO week",
+     "nullable": true
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": true
+    },
+    {
+     "name": "invoice_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Invoiced revenue (USD)",
+     "nullable": true
+    },
+    {
+     "name": "credit_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Credit memos as a positive number (USD)",
+     "nullable": true
+    },
+    {
+     "name": "net_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "invoice_usd − credit_usd",
+     "nullable": true
+    },
+    {
+     "name": "line_count",
+     "type": "INT",
+     "comment": "Revenue lines in the week",
+     "nullable": true
+    },
+    {
+     "name": "source_systems",
+     "type": "ARRAY<STRING>",
+     "comment": "ERPs that billed the channel that week",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "gold_channel_scorecard",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "gold",
+   "comment": "One row per active channel and as-of week: rolling 13-week net revenue, rank in region, previous rank, nearest contract end and open compliance matters.",
+   "row_count": 312,
+   "primary_key": [
+    "as_of_week_end",
+    "golden_channel_id"
+   ],
+   "domain": "Weekly update",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.gold_channel_scorecard",
+   "columns": [
+    {
+     "name": "as_of_week_end",
+     "type": "DATE",
+     "comment": "As-of week end (Sunday)",
+     "nullable": false
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": true
+    },
+    {
+     "name": "channel_name",
+     "type": "STRING",
+     "comment": "Golden name",
+     "nullable": true
+    },
+    {
+     "name": "lifecycle_status",
+     "type": "STRING",
+     "comment": "MDM lifecycle status",
+     "nullable": true
+    },
+    {
+     "name": "legal_status",
+     "type": "STRING",
+     "comment": "MDM legal status",
+     "nullable": true
+    },
+    {
+     "name": "window_start",
+     "type": "DATE",
+     "comment": "First day of the rolling window",
+     "nullable": true
+    },
+    {
+     "name": "window_end",
+     "type": "DATE",
+     "comment": "Last day of the rolling window",
+     "nullable": true
+    },
+    {
+     "name": "net_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Rolling-window net revenue (USD)",
+     "nullable": true
+    },
+    {
+     "name": "week_net_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Net revenue in the as-of week",
+     "nullable": true
+    },
+    {
+     "name": "invoice_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Rolling-window invoices (USD)",
+     "nullable": true
+    },
+    {
+     "name": "credit_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Rolling-window credit memos (USD, positive)",
+     "nullable": true
+    },
+    {
+     "name": "rank_in_region",
+     "type": "INT",
+     "comment": "Rank by net_usd within the region (1 = highest)",
+     "nullable": true
+    },
+    {
+     "name": "prev_rank_in_region",
+     "type": "INT",
+     "comment": "Rank in the previous as-of week",
+     "nullable": true
+    },
+    {
+     "name": "prev_net_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Rolling net revenue in the previous as-of week",
+     "nullable": true
+    },
+    {
+     "name": "nearest_contract_id",
+     "type": "STRING",
+     "comment": "ACTIVE / IN_RENEWAL contract ending first",
+     "nullable": true
+    },
+    {
+     "name": "contract_end_date",
+     "type": "DATE",
+     "comment": "End date of that contract",
+     "nullable": true
+    },
+    {
+     "name": "days_to_end",
+     "type": "INT",
+     "comment": "Days from the as-of date to the contract end (negative = expired)",
+     "nullable": true
+    },
+    {
+     "name": "open_case_count",
+     "type": "INT",
+     "comment": "Open compliance cases",
+     "nullable": true
+    },
+    {
+     "name": "max_case_severity",
+     "type": "STRING",
+     "comment": "Highest open case severity",
+     "nullable": true
+    },
+    {
+     "name": "restricts_sales",
+     "type": "BOOLEAN",
+     "comment": "An open case restricts new sales",
+     "nullable": true
+    },
+    {
+     "name": "source_systems",
+     "type": "ARRAY<STRING>",
+     "comment": "ERPs billing the channel in the window",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "gold_weekly_update_facts",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "gold",
+   "comment": "The weekly update as rows: top / bottom channels per region, zero or negative sales, expiring contracts and compliance issues, keyed by a stable item key.",
+   "row_count": 296,
+   "primary_key": [
+    "as_of_week_end",
+    "item_key"
+   ],
+   "domain": "Weekly update",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.gold_weekly_update_facts",
+   "columns": [
+    {
+     "name": "as_of_week_end",
+     "type": "DATE",
+     "comment": "As-of week end (Sunday)",
+     "nullable": false
+    },
+    {
+     "name": "item_key",
+     "type": "STRING",
+     "comment": "Stable key, e.g. TOP:Americas:GCH-1004 or COMPLIANCE:GCH-3012",
+     "nullable": false
+    },
+    {
+     "name": "section",
+     "type": "STRING",
+     "comment": "TOP, BOTTOM, ZERO_NEGATIVE, CONTRACT or COMPLIANCE",
+     "nullable": true
+    },
+    {
+     "name": "region",
+     "type": "STRING",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": true
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "STRING",
+     "comment": "Golden channel",
+     "nullable": true
+    },
+    {
+     "name": "rank",
+     "type": "INT",
+     "comment": "Rank in region (ranked sections only)",
+     "nullable": true
+    },
+    {
+     "name": "net_usd",
+     "type": "DECIMAL(18,2)",
+     "comment": "Rolling-window net revenue (USD)",
+     "nullable": true
+    },
+    {
+     "name": "flag",
+     "type": "STRING",
+     "comment": "ZERO, NEGATIVE, EXPIRING, EXPIRED_SELLING, OPEN_CASE, MDM_BLOCK_NOT_IN_ERP or LEGAL_REVIEW",
+     "nullable": true
+    },
+    {
+     "name": "severity",
+     "type": "STRING",
+     "comment": "CRITICAL, HIGH, MEDIUM, LOW or INFO",
+     "nullable": true
+    },
+    {
+     "name": "detail",
+     "type": "STRING",
+     "comment": "One-line explanation",
+     "nullable": true
+    },
+    {
+     "name": "contract_id",
+     "type": "STRING",
+     "comment": "Contract behind a CONTRACT item",
+     "nullable": true
+    },
+    {
+     "name": "case_ids",
+     "type": "ARRAY<STRING>",
+     "comment": "Compliance cases behind a COMPLIANCE item",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "gold_dq_results",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "gold",
+   "comment": "Result of every data-quality check per weekly run (bronze, silver and gold).",
+   "row_count": 56,
+   "primary_key": [
+    "as_of_week_end",
+    "check_id"
+   ],
+   "domain": "Data quality",
+   "full_name": "serverless_stable_bico5u_catalog.stryker_uc12_revenue_updates.gold_dq_results",
+   "columns": [
+    {
+     "name": "as_of_week_end",
+     "type": "DATE",
+     "comment": "As-of week end of the run",
+     "nullable": false
+    },
+    {
+     "name": "check_id",
+     "type": "STRING",
+     "comment": "Check id, e.g. DQ-S03",
+     "nullable": false
+    },
+    {
+     "name": "layer",
+     "type": "STRING",
+     "comment": "bronze, silver or gold",
+     "nullable": true
+    },
+    {
+     "name": "table_name",
+     "type": "STRING",
+     "comment": "Table checked",
+     "nullable": true
+    },
+    {
+     "name": "rule",
+     "type": "STRING",
+     "comment": "Rule in plain language",
+     "nullable": true
+    },
+    {
+     "name": "status",
+     "type": "STRING",
+     "comment": "PASS, WARN or FAIL",
+     "nullable": true
+    },
+    {
+     "name": "failed_rows",
+     "type": "INT",
+     "comment": "Rows failing the rule",
+     "nullable": true
+    },
+    {
+     "name": "detail",
+     "type": "STRING",
+     "comment": "What failed",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "digest",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Published weekly digests (immutable once published): window, settings, summary, week-over-week changes and data-quality totals.",
+   "row_count": 4,
+   "primary_key": [
+    "digest_id"
+   ],
+   "domain": "Weekly update",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.digest",
+   "columns": [
+    {
+     "name": "digest_id",
+     "type": "TEXT",
+     "comment": "Digest id, e.g. DG-2026-W49",
+     "nullable": false
+    },
+    {
+     "name": "run_id",
+     "type": "BIGINT",
+     "comment": "Databricks job run that published it",
+     "nullable": true
+    },
+    {
+     "name": "as_of_week_end",
+     "type": "DATE",
+     "comment": "As-of week end (Sunday)",
+     "nullable": false
+    },
+    {
+     "name": "iso_week",
+     "type": "TEXT",
+     "comment": "ISO week, e.g. 2026-W49",
+     "nullable": false
+    },
+    {
+     "name": "week_label",
+     "type": "TEXT",
+     "comment": "Display label of the week",
+     "nullable": false
+    },
+    {
+     "name": "window_start",
+     "type": "DATE",
+     "comment": "Rolling window start",
+     "nullable": false
+    },
+    {
+     "name": "window_end",
+     "type": "DATE",
+     "comment": "Rolling window end",
+     "nullable": false
+    },
+    {
+     "name": "trigger",
+     "type": "TEXT",
+     "comment": "SCHEDULE, APP_RUN_NOW, BACKFILL or MANUAL",
+     "nullable": false
+    },
+    {
+     "name": "requested_by",
+     "type": "TEXT",
+     "comment": "User who pressed Run now",
+     "nullable": true
+    },
+    {
+     "name": "published_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Publish time",
+     "nullable": false
+    },
+    {
+     "name": "is_current",
+     "type": "BOOLEAN",
+     "comment": "The latest digest (exactly one)",
+     "nullable": false
+    },
+    {
+     "name": "settings",
+     "type": "JSONB",
+     "comment": "top_n, bottom_n, rolling_weeks, contract_horizon_days used",
+     "nullable": false
+    },
+    {
+     "name": "summary",
+     "type": "JSONB",
+     "comment": "Totals and per-region summary",
+     "nullable": false
+    },
+    {
+     "name": "wow",
+     "type": "JSONB",
+     "comment": "Week-over-week changes and headline bullets",
+     "nullable": false
+    },
+    {
+     "name": "dq",
+     "type": "JSONB",
+     "comment": "Unmapped / excluded totals and check counts",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "digest_item",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Every row of a published digest: section, region, rank, channel, revenue, flag and the watch item that tracks it.",
+   "row_count": 296,
+   "primary_key": [
+    "digest_id",
+    "item_key"
+   ],
+   "domain": "Weekly update",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.digest_item",
+   "columns": [
+    {
+     "name": "digest_id",
+     "type": "TEXT",
+     "comment": "Digest the item belongs to",
+     "nullable": false
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "comment": "Stable item key (same key across weeks)",
+     "nullable": false
+    },
+    {
+     "name": "section",
+     "type": "TEXT",
+     "comment": "TOP, BOTTOM, ZERO_NEGATIVE, CONTRACT or COMPLIANCE",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "TEXT",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": false
+    },
+    {
+     "name": "rank",
+     "type": "INTEGER",
+     "comment": "Rank in region",
+     "nullable": true
+    },
+    {
+     "name": "prev_rank",
+     "type": "INTEGER",
+     "comment": "Rank in the previous digest",
+     "nullable": true
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "TEXT",
+     "comment": "Golden channel",
+     "nullable": false
+    },
+    {
+     "name": "channel_name",
+     "type": "TEXT",
+     "comment": "Golden name",
+     "nullable": false
+    },
+    {
+     "name": "net_usd",
+     "type": "NUMERIC(18,2)",
+     "comment": "Rolling-window net revenue (USD)",
+     "nullable": false
+    },
+    {
+     "name": "week_net_usd",
+     "type": "NUMERIC(18,2)",
+     "comment": "Net revenue in the as-of week",
+     "nullable": false
+    },
+    {
+     "name": "flag",
+     "type": "TEXT",
+     "comment": "Watch flag",
+     "nullable": true
+    },
+    {
+     "name": "severity",
+     "type": "TEXT",
+     "comment": "Severity",
+     "nullable": true
+    },
+    {
+     "name": "detail",
+     "type": "TEXT",
+     "comment": "One-line explanation (restricted detail kept server-side)",
+     "nullable": false
+    },
+    {
+     "name": "contract_id",
+     "type": "TEXT",
+     "comment": "Contract behind a CONTRACT item",
+     "nullable": true
+    },
+    {
+     "name": "case_count",
+     "type": "INTEGER",
+     "comment": "Open compliance cases",
+     "nullable": true
+    },
+    {
+     "name": "restricts_sales",
+     "type": "BOOLEAN",
+     "comment": "An open case restricts sales",
+     "nullable": true
+    },
+    {
+     "name": "watch_item_id",
+     "type": "TEXT",
+     "comment": "Watch item tracking this row",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "watch_item",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Tracked items (zero / negative sales, expiring contracts, compliance) carried across weeks, with status, owner, SLA and escalation level.",
+   "row_count": 24,
+   "primary_key": [
+    "item_id"
+   ],
+   "domain": "Watch items & triage",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.watch_item",
+   "columns": [
+    {
+     "name": "item_id",
+     "type": "TEXT",
+     "comment": "Watch item id",
+     "nullable": false
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "comment": "Stable item key",
+     "nullable": false
+    },
+    {
+     "name": "section",
+     "type": "TEXT",
+     "comment": "ZERO_NEGATIVE, CONTRACT or COMPLIANCE",
+     "nullable": false
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "Alert rule that raised it",
+     "nullable": true
+    },
+    {
+     "name": "golden_channel_id",
+     "type": "TEXT",
+     "comment": "Golden channel",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "TEXT",
+     "comment": "Americas, EEMEA or APAC",
+     "nullable": false
+    },
+    {
+     "name": "severity",
+     "type": "TEXT",
+     "comment": "CRITICAL, HIGH, MEDIUM, LOW or INFO",
+     "nullable": false
+    },
+    {
+     "name": "title",
+     "type": "TEXT",
+     "comment": "Short title",
+     "nullable": false
+    },
+    {
+     "name": "detail",
+     "type": "TEXT",
+     "comment": "Detail (restricted for views without compliance detail)",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "NEW, ACKNOWLEDGED, ASSIGNED, ESCALATED, DISMISSED or RESOLVED",
+     "nullable": false
+    },
+    {
+     "name": "owner",
+     "type": "TEXT",
+     "comment": "Assigned owner",
+     "nullable": true
+    },
+    {
+     "name": "escalation_level",
+     "type": "INTEGER",
+     "comment": "0 none · 1 Regional Lead · 2 Division Head · 3 Chief Compliance Officer",
+     "nullable": false
+    },
+    {
+     "name": "first_seen_digest",
+     "type": "TEXT",
+     "comment": "Digest that first raised it",
+     "nullable": false
+    },
+    {
+     "name": "last_seen_digest",
+     "type": "TEXT",
+     "comment": "Latest digest that still carries it",
+     "nullable": false
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "First raised",
+     "nullable": false
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last seen",
+     "nullable": false
+    },
+    {
+     "name": "ack_due_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Acknowledge-by time from the rule SLA",
+     "nullable": true
+    },
+    {
+     "name": "acknowledged_by",
+     "type": "TEXT",
+     "comment": "Who acknowledged",
+     "nullable": true
+    },
+    {
+     "name": "acknowledged_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When acknowledged",
+     "nullable": true
+    },
+    {
+     "name": "resolved_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When resolved",
+     "nullable": true
+    },
+    {
+     "name": "note",
+     "type": "TEXT",
+     "comment": "Latest note",
+     "nullable": true
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Optimistic-lock version (409 stale on mismatch)",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "watch_item_event",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Append-only triage history: who moved a watch item from which status to which, why, and from where (job, app, agent proposal or escalation sweep).",
+   "row_count": 41,
+   "primary_key": [
+    "event_id"
+   ],
+   "domain": "Watch items & triage",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.watch_item_event",
+   "columns": [
+    {
+     "name": "event_id",
+     "type": "TEXT",
+     "comment": "Event id",
+     "nullable": false
+    },
+    {
+     "name": "item_id",
+     "type": "TEXT",
+     "comment": "Watch item",
+     "nullable": false
+    },
+    {
+     "name": "at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "nullable": false
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "User email, weekly-job or escalation-sweep",
+     "nullable": false
+    },
+    {
+     "name": "event_type",
+     "type": "TEXT",
+     "comment": "CREATED, ACKNOWLEDGED, ASSIGNED, DISMISSED, ESCALATED, REOPENED, AUTO_RESOLVED or RESOLVED",
+     "nullable": false
+    },
+    {
+     "name": "from_status",
+     "type": "TEXT",
+     "comment": "Status before",
+     "nullable": true
+    },
+    {
+     "name": "to_status",
+     "type": "TEXT",
+     "comment": "Status after",
+     "nullable": true
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason (required for dismiss / escalate / reopen / resolve)",
+     "nullable": true
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "comment": "job, app, agent_proposal or sweep",
+     "nullable": false
+    },
+    {
+     "name": "idempotency_key",
+     "type": "TEXT",
+     "comment": "Client idempotency key (unique when set)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "outbox_message",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Every Teams Adaptive Card and email the app produced (weekly digest, alerts, escalations); SIMULATED unless a webhook / SMTP server is configured.",
+   "row_count": 18,
+   "primary_key": [
+    "message_id"
+   ],
+   "domain": "Alerting & Teams",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.outbox_message",
+   "columns": [
+    {
+     "name": "message_id",
+     "type": "TEXT",
+     "comment": "Outbox message id",
+     "nullable": false
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Created",
+     "nullable": false
+    },
+    {
+     "name": "digest_id",
+     "type": "TEXT",
+     "comment": "Digest it belongs to",
+     "nullable": true
+    },
+    {
+     "name": "item_id",
+     "type": "TEXT",
+     "comment": "Watch item it alerts on",
+     "nullable": true
+    },
+    {
+     "name": "kind",
+     "type": "TEXT",
+     "comment": "WEEKLY_DIGEST, ALERT or ESCALATION",
+     "nullable": false
+    },
+    {
+     "name": "channel",
+     "type": "TEXT",
+     "comment": "teams or email",
+     "nullable": false
+    },
+    {
+     "name": "target",
+     "type": "TEXT",
+     "comment": "Teams channel or mailbox",
+     "nullable": false
+    },
+    {
+     "name": "subject",
+     "type": "TEXT",
+     "comment": "Subject / card title",
+     "nullable": false
+    },
+    {
+     "name": "payload",
+     "type": "JSONB",
+     "comment": "Teams webhook body (Adaptive Card) or email {to, subject, text, html}",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "SIMULATED, SENT, FAILED or PENDING",
+     "nullable": false
+    },
+    {
+     "name": "attempts",
+     "type": "INTEGER",
+     "comment": "Delivery attempts",
+     "nullable": false
+    },
+    {
+     "name": "last_error",
+     "type": "TEXT",
+     "comment": "Last delivery error",
+     "nullable": true
+    },
+    {
+     "name": "sent_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Delivered",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "alert_rule",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Business-authored alert rules per digest section: threshold, severity, channels, acknowledge SLA and escalation path (versioned).",
+   "row_count": 6,
+   "primary_key": [
+    "rule_id"
+   ],
+   "domain": "Alerting & Teams",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.alert_rule",
+   "columns": [
+    {
+     "name": "rule_id",
+     "type": "TEXT",
+     "comment": "Rule id",
+     "nullable": false
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "comment": "Rule name",
+     "nullable": false
+    },
+    {
+     "name": "description",
+     "type": "TEXT",
+     "comment": "What it watches",
+     "nullable": false
+    },
+    {
+     "name": "section",
+     "type": "TEXT",
+     "comment": "Digest section",
+     "nullable": false
+    },
+    {
+     "name": "enabled",
+     "type": "BOOLEAN",
+     "comment": "Rule is active",
+     "nullable": false
+    },
+    {
+     "name": "severity",
+     "type": "TEXT",
+     "comment": "Severity of raised items",
+     "nullable": false
+    },
+    {
+     "name": "threshold_value",
+     "type": "NUMERIC(18,2)",
+     "comment": "Threshold",
+     "nullable": true
+    },
+    {
+     "name": "threshold_unit",
+     "type": "TEXT",
+     "comment": "USD, days or count",
+     "nullable": true
+    },
+    {
+     "name": "channels",
+     "type": "TEXT[]",
+     "comment": "Delivery targets, e.g. teams:division-head",
+     "nullable": false
+    },
+    {
+     "name": "ack_sla_hours",
+     "type": "INTEGER",
+     "comment": "Hours to acknowledge before escalation",
+     "nullable": false
+    },
+    {
+     "name": "escalation_path",
+     "type": "TEXT[]",
+     "comment": "Regional Lead → Division Head → Chief Compliance Officer",
+     "nullable": false
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Optimistic-lock version",
+     "nullable": false
+    },
+    {
+     "name": "updated_by",
+     "type": "TEXT",
+     "comment": "Last editor",
+     "nullable": true
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last edit",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "digest_setting",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Digest parameters the Division Head may tune within bounds (top N, bottom N, rolling weeks, contract horizon).",
+   "row_count": 4,
+   "primary_key": [
+    "key"
+   ],
+   "domain": "Alerting & Teams",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.digest_setting",
+   "columns": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "comment": "top_n, bottom_n, rolling_weeks or contract_horizon_days",
+     "nullable": false
+    },
+    {
+     "name": "value",
+     "type": "INTEGER",
+     "comment": "Current value",
+     "nullable": false
+    },
+    {
+     "name": "unit",
+     "type": "TEXT",
+     "comment": "Unit",
+     "nullable": false
+    },
+    {
+     "name": "description",
+     "type": "TEXT",
+     "comment": "What it controls",
+     "nullable": false
+    },
+    {
+     "name": "min_value",
+     "type": "INTEGER",
+     "comment": "Lower bound",
+     "nullable": false
+    },
+    {
+     "name": "max_value",
+     "type": "INTEGER",
+     "comment": "Upper bound",
+     "nullable": false
+    },
+    {
+     "name": "version",
+     "type": "INTEGER",
+     "comment": "Optimistic-lock version",
+     "nullable": false
+    },
+    {
+     "name": "updated_by",
+     "type": "TEXT",
+     "comment": "Last editor",
+     "nullable": true
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Last edit",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "rule_change",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Append-only history of every rule and setting change with old value, new value and the reason.",
+   "row_count": 3,
+   "primary_key": [
+    "change_id"
+   ],
+   "domain": "Alerting & Teams",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.rule_change",
+   "columns": [
+    {
+     "name": "change_id",
+     "type": "TEXT",
+     "comment": "Change id",
+     "nullable": false
+    },
+    {
+     "name": "at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "nullable": false
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Who",
+     "nullable": false
+    },
+    {
+     "name": "target",
+     "type": "TEXT",
+     "comment": "rule or setting",
+     "nullable": false
+    },
+    {
+     "name": "key",
+     "type": "TEXT",
+     "comment": "rule_id or setting key that changed",
+     "nullable": false
+    },
+    {
+     "name": "old_value",
+     "type": "JSONB",
+     "comment": "Value before",
+     "nullable": true
+    },
+    {
+     "name": "new_value",
+     "type": "JSONB",
+     "comment": "Value after",
+     "nullable": false
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason (required)",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "chat_message",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Chat questions and Genie answers: text, generated SQL, up to 50 result rows and the conversation id.",
+   "row_count": 5,
+   "primary_key": [
+    "message_id"
+   ],
+   "domain": "Chat, roles & audit",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.chat_message",
+   "columns": [
+    {
+     "name": "message_id",
+     "type": "TEXT",
+     "comment": "Message id",
+     "nullable": false
+    },
+    {
+     "name": "thread_id",
+     "type": "TEXT",
+     "comment": "Chat thread",
+     "nullable": false
+    },
+    {
+     "name": "at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Asked at",
+     "nullable": false
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Who asked",
+     "nullable": false
+    },
+    {
+     "name": "question",
+     "type": "TEXT",
+     "comment": "Question",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "RUNNING, COMPLETED or FAILED",
+     "nullable": false
+    },
+    {
+     "name": "answer_text",
+     "type": "TEXT",
+     "comment": "Genie's answer",
+     "nullable": true
+    },
+    {
+     "name": "sql",
+     "type": "TEXT",
+     "comment": "SQL Genie generated",
+     "nullable": true
+    },
+    {
+     "name": "columns",
+     "type": "JSONB",
+     "comment": "Result column names",
+     "nullable": true
+    },
+    {
+     "name": "rows",
+     "type": "JSONB",
+     "comment": "Result rows (≤ 50)",
+     "nullable": true
+    },
+    {
+     "name": "row_count",
+     "type": "INTEGER",
+     "comment": "Total result rows",
+     "nullable": true
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "comment": "genie or warehouse_rerun",
+     "nullable": true
+    },
+    {
+     "name": "genie_conversation_id",
+     "type": "TEXT",
+     "comment": "Genie conversation",
+     "nullable": true
+    },
+    {
+     "name": "error",
+     "type": "TEXT",
+     "comment": "Error when FAILED",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "agent_run",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Durable runs of the explain-this-item agent: steps, grounded result and the one-use confirmation of its proposed triage action.",
+   "row_count": 2,
+   "primary_key": [
+    "run_id"
+   ],
+   "domain": "Watch items & triage",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.agent_run",
+   "columns": [
+    {
+     "name": "run_id",
+     "type": "TEXT",
+     "comment": "Run id (client-supplied invocation UUID)",
+     "nullable": false
+    },
+    {
+     "name": "digest_id",
+     "type": "TEXT",
+     "comment": "Digest of the item explained",
+     "nullable": false
+    },
+    {
+     "name": "item_key",
+     "type": "TEXT",
+     "comment": "Item explained",
+     "nullable": false
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Who asked",
+     "nullable": false
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "comment": "RUNNING, COMPLETED or FAILED",
+     "nullable": false
+    },
+    {
+     "name": "steps",
+     "type": "JSONB",
+     "comment": "Stages, tool calls, validation and repair",
+     "nullable": false
+    },
+    {
+     "name": "result",
+     "type": "JSONB",
+     "comment": "Summary, drivers with evidence ids, follow-ups and proposal",
+     "nullable": true
+    },
+    {
+     "name": "proposal_item_id",
+     "type": "TEXT",
+     "comment": "Watch item the proposal acts on",
+     "nullable": true
+    },
+    {
+     "name": "token_hash",
+     "type": "TEXT",
+     "comment": "Hash of the HMAC confirmation token (one use)",
+     "nullable": true
+    },
+    {
+     "name": "token_used_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When the proposal was confirmed",
+     "nullable": true
+    },
+    {
+     "name": "model",
+     "type": "TEXT",
+     "comment": "LLM endpoint, e.g. databricks-claude-sonnet-5",
+     "nullable": false
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Started",
+     "nullable": false
+    },
+    {
+     "name": "finished_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "Finished",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "role_grant",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "App role grants (Division Head, Regional Lead + region, Compliance, RevOps, Admin); users without a grant are Viewers.",
+   "row_count": 6,
+   "primary_key": [
+    "email",
+    "role"
+   ],
+   "domain": "Chat, roles & audit",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.role_grant",
+   "columns": [
+    {
+     "name": "email",
+     "type": "TEXT",
+     "comment": "User",
+     "nullable": false
+    },
+    {
+     "name": "role",
+     "type": "TEXT",
+     "comment": "ADMIN, DIVISION_HEAD, REGIONAL_LEAD, COMPLIANCE, REVOPS or VIEWER",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "TEXT",
+     "comment": "Region for a Regional Lead",
+     "nullable": true
+    },
+    {
+     "name": "granted_by",
+     "type": "TEXT",
+     "comment": "Admin who granted it",
+     "nullable": false
+    },
+    {
+     "name": "granted_at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "nullable": false
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "access_audit",
+   "schema": "stryker_uc12_revenue_updates",
+   "layer": "lakebase_app",
+   "comment": "Append-only audit of every grant and revoke.",
+   "row_count": 6,
+   "primary_key": [
+    "audit_id"
+   ],
+   "domain": "Chat, roles & audit",
+   "full_name": "databricks_postgres.stryker_uc12_revenue_updates.access_audit",
+   "columns": [
+    {
+     "name": "audit_id",
+     "type": "TEXT",
+     "comment": "Audit id",
+     "nullable": false
+    },
+    {
+     "name": "at",
+     "type": "TIMESTAMPTZ",
+     "comment": "When",
+     "nullable": false
+    },
+    {
+     "name": "actor",
+     "type": "TEXT",
+     "comment": "Admin",
+     "nullable": false
+    },
+    {
+     "name": "action",
+     "type": "TEXT",
+     "comment": "GRANT or REVOKE",
+     "nullable": false
+    },
+    {
+     "name": "target_email",
+     "type": "TEXT",
+     "comment": "User affected",
+     "nullable": false
+    },
+    {
+     "name": "role",
+     "type": "TEXT",
+     "comment": "Role",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "TEXT",
+     "comment": "Region",
+     "nullable": true
+    },
+    {
+     "name": "reason",
+     "type": "TEXT",
+     "comment": "Reason",
+     "nullable": false
+    }
+   ]
+  }
+ ],
+ "domains": [
+  {
+   "name": "Channel identity",
+   "description": "Golden selling channels from the Global MDM box, the crosswalk that maps every NetSuite customer and Dynamics 365 account onto them, and the country → sub-region → region hierarchy.",
+   "tables": [
+    "stryker_uc12_revenue_updates.bronze_netsuite_subsidiary",
+    "stryker_uc12_revenue_updates.bronze_netsuite_customer",
+    "stryker_uc12_revenue_updates.bronze_d365_custtable",
+    "stryker_uc12_revenue_updates.bronze_mdm_channel_golden",
+    "stryker_uc12_revenue_updates.bronze_mdm_xref",
+    "stryker_uc12_revenue_updates.bronze_mdm_region_hierarchy",
+    "stryker_uc12_revenue_updates.silver_channel",
+    "stryker_uc12_revenue_updates.silver_channel_xref"
+   ]
+  },
+  {
+   "name": "Revenue lines",
+   "description": "Invoices and credit memos from both ERPs, conformed to one USD line per document line (NetSuite sign flipped, month-average FX) and rolled up per channel and week.",
+   "tables": [
+    "stryker_uc12_revenue_updates.bronze_netsuite_transaction",
+    "stryker_uc12_revenue_updates.bronze_netsuite_transactionline",
+    "stryker_uc12_revenue_updates.bronze_d365_custinvoicejour",
+    "stryker_uc12_revenue_updates.bronze_d365_custinvoicetrans",
+    "stryker_uc12_revenue_updates.bronze_mdm_fx_rate",
+    "stryker_uc12_revenue_updates.silver_revenue_line",
+    "stryker_uc12_revenue_updates.gold_weekly_channel_revenue"
+   ]
+  },
+  {
+   "name": "Contracts & compliance",
+   "description": "Channel contracts with end dates and renewal terms, and the legal & compliance cases opened against channels in the MDM.",
+   "tables": [
+    "stryker_uc12_revenue_updates.bronze_mdm_contract",
+    "stryker_uc12_revenue_updates.bronze_mdm_compliance_case",
+    "stryker_uc12_revenue_updates.silver_contract",
+    "stryker_uc12_revenue_updates.silver_compliance_case"
+   ]
+  },
+  {
+   "name": "Data quality",
+   "description": "Lines excluded or left unmapped on the way to silver (voided, intercompany, not in the crosswalk) and the checks every weekly run records.",
+   "tables": [
+    "stryker_uc12_revenue_updates.silver_dq_exception",
+    "stryker_uc12_revenue_updates.gold_dq_results"
+   ]
+  },
+  {
+   "name": "Weekly update",
+   "description": "The four questions per region: the channel scorecard and the weekly update facts in gold, published as an immutable weekly digest the app reads from Lakebase.",
+   "tables": [
+    "stryker_uc12_revenue_updates.gold_channel_scorecard",
+    "stryker_uc12_revenue_updates.gold_weekly_update_facts",
+    "stryker_uc12_revenue_updates.digest",
+    "stryker_uc12_revenue_updates.digest_item"
+   ]
+  },
+  {
+   "name": "Watch items & triage",
+   "description": "Zero / negative-sales, contract and compliance items tracked across weeks, their governed triage events and the agent runs that explain a digest item.",
+   "tables": [
+    "stryker_uc12_revenue_updates.watch_item",
+    "stryker_uc12_revenue_updates.watch_item_event",
+    "stryker_uc12_revenue_updates.agent_run"
+   ]
+  },
+  {
+   "name": "Alerting & Teams",
+   "description": "Alert rules and digest settings with their change history, and the Teams / email outbox that holds every Adaptive Card the app produced.",
+   "tables": [
+    "stryker_uc12_revenue_updates.alert_rule",
+    "stryker_uc12_revenue_updates.digest_setting",
+    "stryker_uc12_revenue_updates.rule_change",
+    "stryker_uc12_revenue_updates.outbox_message"
+   ]
+  },
+  {
+   "name": "Chat, roles & audit",
+   "description": "Follow-up questions answered by Genie, the app's role grants and the access audit trail.",
+   "tables": [
+    "stryker_uc12_revenue_updates.chat_message",
+    "stryker_uc12_revenue_updates.role_grant",
+    "stryker_uc12_revenue_updates.access_audit"
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_netsuite_customer.subsidiary",
+   "to": "stryker_uc12_revenue_updates.bronze_netsuite_subsidiary.id",
+   "label": "primary subsidiary"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_netsuite_transaction.entity",
+   "to": "stryker_uc12_revenue_updates.bronze_netsuite_customer.id",
+   "label": "billed customer"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_netsuite_transaction.subsidiary",
+   "to": "stryker_uc12_revenue_updates.bronze_netsuite_subsidiary.id",
+   "label": "booked in subsidiary"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_netsuite_transactionline.transaction",
+   "to": "stryker_uc12_revenue_updates.bronze_netsuite_transaction.id",
+   "label": "line of document"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_d365_custinvoicejour.(INVOICEACCOUNT, DATAAREAID)",
+   "to": "stryker_uc12_revenue_updates.bronze_d365_custtable.(ACCOUNTNUM, DATAAREAID)",
+   "label": "invoice account"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_d365_custinvoicetrans.(INVOICEID, DATAAREAID)",
+   "to": "stryker_uc12_revenue_updates.bronze_d365_custinvoicejour.(INVOICEID, DATAAREAID)",
+   "label": "line of invoice"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_xref.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_channel_golden.golden_channel_id",
+   "label": "crosswalk to golden channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_xref.source_key",
+   "to": "stryker_uc12_revenue_updates.bronze_netsuite_customer.id",
+   "label": "crosswalk source key (NETSUITE)"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_xref.source_key",
+   "to": "stryker_uc12_revenue_updates.bronze_d365_custtable.ACCOUNTNUM",
+   "label": "crosswalk source key (D365 DATAAREAID|ACCOUNTNUM)"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_channel_golden.country_iso2",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_region_hierarchy.country_iso2",
+   "label": "country → region"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_contract.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_channel_golden.golden_channel_id",
+   "label": "contract of channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.bronze_mdm_compliance_case.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_channel_golden.golden_channel_id",
+   "label": "case on channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_channel_golden.golden_channel_id",
+   "label": "conformed golden record"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_channel_xref.xref_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_xref.xref_id",
+   "label": "conformed crosswalk row"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_channel_xref.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "crosswalk to channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_revenue_line.(source_system, source_customer_key)",
+   "to": "stryker_uc12_revenue_updates.silver_channel_xref.(source_system, source_key)",
+   "label": "MDM crosswalk lookup"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_revenue_line.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "revenue of channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_revenue_line.(currency, fx_month)",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_fx_rate.(currency_code, rate_month)",
+   "label": "FX → USD (month average)"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_contract.contract_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_contract.contract_id",
+   "label": "conformed contract"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_contract.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "contract of channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_compliance_case.case_id",
+   "to": "stryker_uc12_revenue_updates.bronze_mdm_compliance_case.case_id",
+   "label": "conformed case"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_compliance_case.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "case on channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.gold_weekly_channel_revenue.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "weekly revenue of channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.gold_channel_scorecard.golden_channel_id",
+   "to": "stryker_uc12_revenue_updates.silver_channel.golden_channel_id",
+   "label": "scorecard of channel"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.gold_weekly_update_facts.(as_of_week_end, golden_channel_id)",
+   "to": "stryker_uc12_revenue_updates.gold_channel_scorecard.(as_of_week_end, golden_channel_id)",
+   "label": "ranked from the scorecard"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.gold_weekly_update_facts.contract_id",
+   "to": "stryker_uc12_revenue_updates.silver_contract.contract_id",
+   "label": "expiring contract"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.silver_dq_exception.check_id",
+   "to": "stryker_uc12_revenue_updates.gold_dq_results.check_id",
+   "label": "raised by check"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.digest_item.digest_id",
+   "to": "stryker_uc12_revenue_updates.digest.digest_id",
+   "label": "item of digest"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.digest_item.item_key",
+   "to": "stryker_uc12_revenue_updates.gold_weekly_update_facts.item_key",
+   "label": "published from gold facts"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.digest_item.watch_item_id",
+   "to": "stryker_uc12_revenue_updates.watch_item.item_id",
+   "label": "tracked as watch item"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.watch_item.first_seen_digest",
+   "to": "stryker_uc12_revenue_updates.digest.digest_id",
+   "label": "first seen in digest"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.watch_item.rule_id",
+   "to": "stryker_uc12_revenue_updates.alert_rule.rule_id",
+   "label": "raised by rule"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.watch_item_event.item_id",
+   "to": "stryker_uc12_revenue_updates.watch_item.item_id",
+   "label": "triage event of item"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.outbox_message.digest_id",
+   "to": "stryker_uc12_revenue_updates.digest.digest_id",
+   "label": "card for digest"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.outbox_message.item_id",
+   "to": "stryker_uc12_revenue_updates.watch_item.item_id",
+   "label": "alert on item"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.rule_change.key",
+   "to": "stryker_uc12_revenue_updates.alert_rule.rule_id",
+   "label": "change to rule (target = rule)"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.rule_change.key",
+   "to": "stryker_uc12_revenue_updates.digest_setting.key",
+   "label": "change to setting (target = setting)"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.agent_run.(digest_id, item_key)",
+   "to": "stryker_uc12_revenue_updates.digest_item.(digest_id, item_key)",
+   "label": "explains digest item"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.agent_run.proposal_item_id",
+   "to": "stryker_uc12_revenue_updates.watch_item.item_id",
+   "label": "proposed triage on item"
+  },
+  {
+   "from": "stryker_uc12_revenue_updates.access_audit.(target_email, role)",
+   "to": "stryker_uc12_revenue_updates.role_grant.(email, role)",
+   "label": "grant or revoke of"
+  }
+ ],
+ "primary_keys": {
+  "bronze_netsuite_subsidiary": [
+   "id"
+  ],
+  "bronze_netsuite_customer": [
+   "id"
+  ],
+  "bronze_netsuite_transaction": [
+   "id"
+  ],
+  "bronze_netsuite_transactionline": [
+   "transaction",
+   "id"
+  ],
+  "bronze_d365_custtable": [
+   "ACCOUNTNUM",
+   "DATAAREAID"
+  ],
+  "bronze_d365_custinvoicejour": [
+   "INVOICEID",
+   "DATAAREAID"
+  ],
+  "bronze_d365_custinvoicetrans": [
+   "INVOICEID",
+   "DATAAREAID",
+   "LINENUM"
+  ],
+  "bronze_mdm_channel_golden": [
+   "golden_channel_id"
+  ],
+  "bronze_mdm_xref": [
+   "xref_id"
+  ],
+  "bronze_mdm_region_hierarchy": [
+   "country_iso2"
+  ],
+  "bronze_mdm_contract": [
+   "contract_id"
+  ],
+  "bronze_mdm_compliance_case": [
+   "case_id"
+  ],
+  "bronze_mdm_fx_rate": [
+   "currency_code",
+   "rate_month"
+  ],
+  "silver_channel": [
+   "golden_channel_id"
+  ],
+  "silver_channel_xref": [
+   "xref_id"
+  ],
+  "silver_revenue_line": [
+   "line_id"
+  ],
+  "silver_contract": [
+   "contract_id"
+  ],
+  "silver_compliance_case": [
+   "case_id"
+  ],
+  "silver_dq_exception": [
+   "exception_id"
+  ],
+  "gold_weekly_channel_revenue": [
+   "week_start",
+   "golden_channel_id"
+  ],
+  "gold_channel_scorecard": [
+   "as_of_week_end",
+   "golden_channel_id"
+  ],
+  "gold_weekly_update_facts": [
+   "as_of_week_end",
+   "item_key"
+  ],
+  "gold_dq_results": [
+   "as_of_week_end",
+   "check_id"
+  ],
+  "digest": [
+   "digest_id"
+  ],
+  "digest_item": [
+   "digest_id",
+   "item_key"
+  ],
+  "watch_item": [
+   "item_id"
+  ],
+  "watch_item_event": [
+   "event_id"
+  ],
+  "outbox_message": [
+   "message_id"
+  ],
+  "alert_rule": [
+   "rule_id"
+  ],
+  "digest_setting": [
+   "key"
+  ],
+  "rule_change": [
+   "change_id"
+  ],
+  "chat_message": [
+   "message_id"
+  ],
+  "agent_run": [
+   "run_id"
+  ],
+  "role_grant": [
+   "email",
+   "role"
+  ],
+  "access_audit": [
+   "audit_id"
+  ]
+ },
+ "architecture": {
+  "title": "Revenue Updates — data model",
+  "boundary": "Databricks",
+  "nodes": [
+   {
+    "id": "netsuite",
+    "label": "Oracle NetSuite",
+    "kind": "external",
+    "sublabel": "subsidiaries · customers/partners · invoices & credit memos",
+    "targets": [
+     "stryker_uc12_revenue_updates.bronze_netsuite_subsidiary",
+     "stryker_uc12_revenue_updates.bronze_netsuite_customer",
+     "stryker_uc12_revenue_updates.bronze_netsuite_transaction",
+     "stryker_uc12_revenue_updates.bronze_netsuite_transactionline"
+    ]
+   },
+   {
+    "id": "d365",
+    "label": "Microsoft Dynamics 365 F&O",
+    "kind": "external",
+    "sublabel": "CustTable · CustInvoiceJour/Trans",
+    "targets": [
+     "stryker_uc12_revenue_updates.bronze_d365_custtable",
+     "stryker_uc12_revenue_updates.bronze_d365_custinvoicejour",
+     "stryker_uc12_revenue_updates.bronze_d365_custinvoicetrans"
+    ]
+   },
+   {
+    "id": "mdm",
+    "label": "Global MDM",
+    "kind": "external",
+    "sublabel": "golden channels · crosswalk · contracts · compliance · FX",
+    "targets": [
+     "stryker_uc12_revenue_updates.bronze_mdm_channel_golden",
+     "stryker_uc12_revenue_updates.bronze_mdm_xref",
+     "stryker_uc12_revenue_updates.bronze_mdm_region_hierarchy",
+     "stryker_uc12_revenue_updates.bronze_mdm_contract",
+     "stryker_uc12_revenue_updates.bronze_mdm_compliance_case",
+     "stryker_uc12_revenue_updates.bronze_mdm_fx_rate"
+    ]
+   },
+   {
+    "id": "uc_bronze",
+    "label": "Bronze",
+    "kind": "uc",
+    "lane": "bronze",
+    "sublabel": "native field names",
+    "col": 1,
+    "row": 0
+   },
+   {
+    "id": "uc_silver",
+    "label": "Silver",
+    "kind": "uc",
+    "lane": "silver",
+    "sublabel": "MDM-conformed · USD",
+    "col": 2,
+    "row": 0
+   },
+   {
+    "id": "uc_gold",
+    "label": "Gold",
+    "kind": "uc",
+    "lane": "gold",
+    "sublabel": "weekly revenue · scorecard · facts",
+    "col": 3,
+    "row": 0
+   },
+   {
+    "id": "app",
+    "label": "Revenue Updates app",
+    "kind": "app",
+    "sublabel": "Databricks App · stryker-uc12-revenue-updates",
+    "col": 4,
+    "row": 0,
+    "summary": "Weekly update, drill-downs, triage, alerting and chat for the Division Head; reads governed gold and the published digests, writes only its own Lakebase schema"
+   },
+   {
+    "id": "teams",
+    "label": "Teams & email",
+    "kind": "consumer",
+    "sublabel": "Division Head · regional leads",
+    "col": 5,
+    "row": 0,
+    "summary": "Weekly digest Adaptive Card and alerts; SIMULATED (kept in the outbox) unless a webhook or SMTP server is configured"
+   },
+   {
+    "id": "genie",
+    "label": "Genie space",
+    "kind": "genie",
+    "sublabel": "Channel revenue",
+    "col": 3,
+    "row": 1,
+    "summary": "Natural-language follow-up questions over the gold tables, asked from the Chat page"
+   },
+   {
+    "id": "lb_app",
+    "label": "Lakebase app schema",
+    "kind": "lakebase",
+    "lane": "lakebase_app",
+    "sublabel": "operational state",
+    "col": 4,
+    "row": 1
+   }
+  ],
+  "edges": [
+   {
+    "from": "netsuite",
+    "to": "uc_bronze",
+    "label": "extract (native fields)"
+   },
+   {
+    "from": "d365",
+    "to": "uc_bronze",
+    "label": "extract (native fields)"
+   },
+   {
+    "from": "mdm",
+    "to": "uc_bronze",
+    "label": "golden records · crosswalk · reference"
+   },
+   {
+    "from": "uc_bronze",
+    "to": "uc_silver",
+    "label": "MDM crosswalk · FX → USD"
+   },
+   {
+    "from": "uc_silver",
+    "to": "uc_gold",
+    "label": "weekly aggregates"
+   },
+   {
+    "from": "uc_gold",
+    "to": "lb_app",
+    "label": "publish digest (weekly job)"
+   },
+   {
+    "from": "uc_gold",
+    "to": "app",
+    "label": "reads (drill-downs)"
+   },
+   {
+    "from": "uc_gold",
+    "to": "genie",
+    "label": "Genie over gold"
+   },
+   {
+    "from": "app",
+    "to": "genie",
+    "label": "chat questions"
+   },
+   {
+    "from": "app",
+    "to": "lb_app",
+    "label": "reads · governed writes"
+   },
+   {
+    "from": "app",
+    "to": "teams",
+    "label": "Adaptive Card → Teams (SIMULATED)"
+   }
+  ]
+ }
+}

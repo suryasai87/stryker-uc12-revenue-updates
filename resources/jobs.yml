@@ -1,0 +1,65 @@
+resources:
+  jobs:
+    weekly:
+      name: ${var.app_name}-weekly
+      description: >-
+        Weekly Division Head revenue update: validate the NetSuite / Dynamics 365 / Global MDM bronze extracts, conform
+        through the MDM crosswalk (silver), rank and flag (gold), then publish the digest to Lakebase and send the
+        Teams Adaptive Card + email through the app's notification outbox. Schedule paused in the demo workspace.
+      max_concurrent_runs: 1
+      permissions:
+        - level: CAN_MANAGE_RUN
+          service_principal_name: ${resources.apps.uc12_app.service_principal_client_id}
+      timeout_seconds: 3600
+      schedule:
+        quartz_cron_expression: "0 0 7 ? * MON"
+        timezone_id: UTC
+        pause_status: PAUSED
+      parameters:
+        - {name: as_of_week, default: auto}
+        - {name: trigger, default: SCHEDULE}
+        - {name: requested_by, default: none}
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "3"
+            dependencies:
+              - "psycopg[binary]==3.2.13"
+              - "psycopg-pool==3.2.8"
+              - "pyyaml==6.0.3"
+      tasks:
+        - task_key: validate_sources
+          description: Bronze extracts of NetSuite, Dynamics 365 and the Global MDM box are present and non-empty
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/weekly_update.py
+            parameters: [--task, validate_sources, --root, "${workspace.file_path}", --catalog, "${var.catalog}", --schema, "${var.schema}",
+                         --pg-schema, "${var.schema}", --app-name, "${var.app_name}", --as-of-week, "{{job.parameters.as_of_week}}",
+                         --trigger, "{{job.parameters.trigger}}", --requested-by, "{{job.parameters.requested_by}}", --run-id, "{{job.run_id}}"]
+        - task_key: build_silver
+          description: Conform revenue lines to golden channels via the MDM crosswalk, sign rules, FX to USD, DQ exceptions
+          depends_on: [{task_key: validate_sources}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/weekly_update.py
+            parameters: [--task, build_silver, --root, "${workspace.file_path}", --catalog, "${var.catalog}", --schema, "${var.schema}",
+                         --pg-schema, "${var.schema}", --app-name, "${var.app_name}", --as-of-week, "{{job.parameters.as_of_week}}",
+                         --trigger, "{{job.parameters.trigger}}", --requested-by, "{{job.parameters.requested_by}}", --run-id, "{{job.run_id}}"]
+        - task_key: build_gold
+          description: Weekly channel revenue, channel scorecard, the four weekly-update facts and data-quality checks
+          depends_on: [{task_key: build_silver}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/weekly_update.py
+            parameters: [--task, build_gold, --root, "${workspace.file_path}", --catalog, "${var.catalog}", --schema, "${var.schema}",
+                         --pg-schema, "${var.schema}", --app-name, "${var.app_name}", --as-of-week, "{{job.parameters.as_of_week}}",
+                         --trigger, "{{job.parameters.trigger}}", --requested-by, "{{job.parameters.requested_by}}", --run-id, "{{job.run_id}}"]
+        - task_key: publish_digest
+          description: Store the digest + watch items in Lakebase, queue the Teams card, email, alerts and escalations, deliver
+          depends_on: [{task_key: build_gold}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/jobs/weekly_update.py
+            parameters: [--task, publish_digest, --root, "${workspace.file_path}", --catalog, "${var.catalog}", --schema, "${var.schema}",
+                         --pg-schema, "${var.schema}", --app-name, "${var.app_name}", --as-of-week, "{{job.parameters.as_of_week}}",
+                         --trigger, "{{job.parameters.trigger}}", --requested-by, "{{job.parameters.requested_by}}", --run-id, "{{job.run_id}}"]
